@@ -262,6 +262,8 @@
 (asdf:defsystem :closure/engine-tests
   :depends-on (:closure/engine)
   :pathname "tests/"
-  :components ((:file "engine"))
+  :components ((:file "engine")
+               (:file "wpt"))
   :perform (asdf:test-op (o c)
+             (uiop:symbol-call :closure.wpt :run-wpt)
              (uiop:symbol-call :closure.engine.tests :run-tests)))
