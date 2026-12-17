@@ -210,7 +210,8 @@
                   (drakma:http-request (format nil "~A/v1/chat/completions" *server*)
                                        :method :post
                                        :content body
-                                       :content-type "application/json")
+                                       :content-type "application/json"
+                                       :connection-timeout nil)
                 (unless (eql status 200)
                   (error "llama-server returned ~A: ~A" status (as-string payload)))
                 (as-string payload)))
