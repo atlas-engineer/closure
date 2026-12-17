@@ -110,10 +110,28 @@ EOF
 
 excerpt() {
   local marker=$1
-  awk -v marker="$marker" '
+  local limit=$2
+  awk -v marker="$marker" -v limit="$limit" '
     index($0, marker) { p = 1 }
-    p { print; if (++n == 80) exit }
+    p { print; if (++n == limit) exit }
   ' "$REPO/src/engine/layout.lisp"
+}
+
+turn_settings() {
+  local n=$1
+  if (( n <= 4 )); then
+    TURN_TEMP=0.1
+    TURN_MAX_TOKENS=2048
+    TURN_EXCERPT=160
+  elif (( n <= 8 )); then
+    TURN_TEMP=0.2
+    TURN_MAX_TOKENS=3072
+    TURN_EXCERPT=280
+  else
+    TURN_TEMP=0.3
+    TURN_MAX_TOKENS=4096
+    TURN_EXCERPT=480
+  fi
 }
 
 run_wpt() {
@@ -148,7 +166,9 @@ ask_model() {
   resp=$WORKDIR/response.json
   wait_for_server
   jq -n --arg content "$prompt" \
-    '{messages:[{role:"user",content:$content}],temperature:0.1,max_tokens:1800,stream:false}' \
+    --argjson temperature "$TURN_TEMP" \
+    --argjson max_tokens "$TURN_MAX_TOKENS" \
+    '{messages:[{role:"user",content:$content}],temperature:$temperature,max_tokens:$max_tokens,stream:false}' \
     > "$req"
   if ! curl -sS --max-time 7200 -H 'Content-Type: application/json' \
       --data-binary @"$req" "$LLAMA/v1/chat/completions" -o "$resp"; then
@@ -176,7 +196,7 @@ extract_diff() {
   fi
   local lines
   lines=$(wc -l < "$out")
-  if (( lines > 220 )); then
+  if (( lines > 400 )); then
     log "diff is $lines lines, refusing"
     return 1
   fi
@@ -271,10 +291,18 @@ commit_and_push() {
 prompt_for() {
   local i=$1
   local failure=$2
+  local prior=""
+  if [[ -s "$WORKDIR/fix.diff" || -s "$WORKDIR/patch.out" ]]; then
+    prior=$(printf '\nThe previous diff did not apply. patch said:\n%s\n\nPrevious diff:\n%s\n' \
+      "$(tail -n 20 "$WORKDIR/patch.out" 2>/dev/null || true)" \
+      "$(tail -n 80 "$WORKDIR/fix.diff" 2>/dev/null || true)")
+  fi
   cat << EOF
 Fix the Closure Common Lisp layout engine so this test passes.
+This is turn $attempt of 16. Use the extra room: read the surrounding functions and return a complete unified diff.
 Edit only src/engine/*.lisp. Do not change the test.
-Reply with one unified diff that applies with patch -p1 from the repository root, and no other text.
+Every hunk must be a complete unified diff that applies with patch -p1. Do not stop in the middle of a hunk.
+Reply with the diff and no other text.
 
 Spec hint: ${CASE_HINTS[$i]}
 
@@ -282,13 +310,13 @@ Test:
 ${CASE_BODIES[$i]}
 
 Failure:
-$(tail -n 40 <<< "$failure")
-
-layout-absolute:
-$(excerpt "(defun layout-absolute")
+$(tail -n 60 <<< "$failure")
+${prior}
+layout-absolute and the following code:
+$(excerpt "(defun layout-absolute" "$TURN_EXCERPT")
 
 shrink-to-fit branch:
-$(excerpt "(when (and shrink")
+$(excerpt "(when (and shrink" "$TURN_EXCERPT")
 EOF
 }
 
@@ -318,9 +346,10 @@ main() {
     attempt=0
     last_sig=""
     same=0
-    while true; do
+    while (( attempt < 16 )); do
       attempt=$((attempt + 1))
-      log "case $((index + 1))/$count ${CASE_NAMES[$index]} try $attempt"
+      turn_settings "$attempt"
+      log "case $((index + 1))/$count ${CASE_NAMES[$index]} turn $attempt/16 context ${TURN_EXCERPT} lines, ${TURN_MAX_TOKENS} tokens"
       wpt_out=$WORKDIR/wpt.out
       if run_wpt > "$wpt_out" 2>&1; then
         log "${CASE_NAMES[$index]} passed"
@@ -353,21 +382,11 @@ main() {
       failure=$(cat "$wpt_out")
       sig=$(grep -m1 -E 'WPT failed:|^  FAIL ' <<< "$failure" || true)
       log "${sig:-test run failed}"
-      if [[ -n "$sig" && "$sig" == "$last_sig" ]]; then
-        same=$((same + 1))
-      else
-        same=1
-        last_sig=$sig
-      fi
-      if (( same >= 8 )); then
-        log "same failure eight times; restoring the last committed engine"
-        git checkout -- src/engine
-        rm -rf "$BACKUP"
-        same=0
-      elif [[ -z "$sig" ]]; then
+      if [[ -z "$sig" ]]; then
         log "the test run crashed; restoring the last edit"
         restore_engine
       fi
+      last_sig=$sig
       if ! prompt_for "$index" "$failure" | ask_model; then
         sleep 20
         continue
@@ -377,6 +396,9 @@ main() {
         restore_engine
       fi
     done
+    log "16 turns without a pass; restoring the committed engine and starting another 16"
+    git checkout -- src/engine
+    rm -rf "$BACKUP" "$WORKDIR/fix.diff" "$WORKDIR/patch.out"
   done
 }
 
