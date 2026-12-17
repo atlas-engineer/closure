@@ -1,4 +1,4 @@
-;;; One CSS 2.1 case per section. run.lisp copies each case into tests/wpt.lisp
+;;; One CSS 2.1 case per section. run.sh copies each case into tests/wpt.lisp
 ;;; after the previous one passes. The checks match the box geometry in
 ;;; WebKit's CSS 2.1 layout tests and Servo's web-platform-tests import.
 
