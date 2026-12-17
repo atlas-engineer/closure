@@ -2,7 +2,7 @@
 ;;;
 ;;; The cases are the same box-geometry checks as the CSS 2.1 suite shipped
 ;;; in WebKit's LayoutTests and imported by Servo through web-platform-tests
-;;; (css/CSS2/positioning and css/css-sizing). tools/wpt-loop/run.py adds one
+;;; (css/CSS2/positioning and css/css-sizing). tools/wpt-loop/run.lisp adds one
 ;;; case at a time and edits the engine until that case passes.
 
 (defpackage :closure.wpt
@@ -24,6 +24,7 @@
   (closure.engine:layout-html html :width 400 :height 300
                              :stylesheet "body{margin:0;font-size:16px}"))
 
+
 (defun run-wpt ()
   (format t "~&Closure WPT conformance~%")
-  t)
+  t)~%
