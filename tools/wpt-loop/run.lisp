@@ -205,11 +205,12 @@
   (let* ((body (format nil "{\"messages\":[{\"role\":\"user\",\"content\":~A}],\"temperature\":0.1,\"max_tokens\":1800,\"stream\":false}"
                        (json-string prompt)))
          (raw (multiple-value-bind (payload status)
+                  ;; No socket timeout. A 2,000-token prompt at this machine's
+                  ;; speed can take most of an hour before the first byte.
                   (drakma:http-request (format nil "~A/v1/chat/completions" *server*)
                                        :method :post
                                        :content body
-                                       :content-type "application/json"
-                                       :connection-timeout 30)
+                                       :content-type "application/json")
                 (unless (eql status 200)
                   (error "llama-server returned ~A: ~A" status (as-string payload)))
                 (as-string payload)))
@@ -362,15 +363,15 @@ shrink-to-fit branch:
                            (log-line "BLOCKED on ~A after 4 attempts" (getf item :name))
                            (return-from main 0))))))
                    (t
-                    (incf (getf state :attempts))
-                    (save-state state)
                     (log-line "~A" (tail-lines out 20))
-                    (when (> (getf state :attempts) 4)
+                    (when (>= (getf state :attempts) 4)
                       (log-line "BLOCKED on ~A after 4 attempts" (getf item :name))
                       (return-from main 0))
                     (log-line "asking llama.cpp")
                     (handler-case
                         (let ((answer (ask (prompt-for item out))))
+                          (incf (getf state :attempts))
+                          (save-state state)
                           (handler-case
                               (let ((diff (extract-diff answer)))
                                 (unless diff
@@ -384,7 +385,7 @@ shrink-to-fit branch:
                               (log-line "~A" (subseq answer 0 (min 1500 (length answer))))
                               (restore-engine)
                               (setf patched nil))))
-                      (error (c)
+                      (serious-condition (c)
                         (log-line "model request failed: ~A" c)
                         (sleep 20))))))))
     (log-line "DONE all ~A conformance tests pass" (length catalog))
