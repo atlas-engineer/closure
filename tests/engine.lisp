@@ -5101,6 +5101,36 @@ two</xmp><p id='n' style='width:40px'><nobr id='nb'>nobr text</nobr></p>"
                 (not (member "second" texts :test #'string=))
                 (member "first" texts :test #'string=)))))
 
+(defun test-math-phantom ()
+  (let* ((path "/tmp/closure-engine-phantom.png")
+         (root (closure.engine:render-html
+                "<p style='margin:0'><span id='a'>A</span><math><mphantom id='p'><mi id='w'>WWW</mi></mphantom></math><span id='b'>B</span></p>"
+                :width 200 :height 30
+                :stylesheet "body{margin:0;font-size:16px}"
+                :output path))
+         (a (closure.engine:find-box root "a"))
+         (b (closure.engine:find-box root "b"))
+         (w (closure.engine:find-box root "w")))
+    (check "phantom boxes" (and a b w))
+    (check "the phantom keeps its width and the next letter follows it"
+           (and a b w
+                (> (closure.engine:box-width w) 20d0)
+                (~ (closure.engine:box-x b)
+                   (+ (closure.engine:box-x a) (closure.engine:box-width a)
+                      (closure.engine:box-width w))
+                   0.6d0)))
+    (let ((px (round (+ (closure.engine:box-x w)
+                        (/ (closure.engine:box-width w) 2d0))))
+          (py (round (+ (closure.engine:box-y w) 4d0))))
+      (multiple-value-bind (r g bcol) (png-rgb path px py)
+        (check "the phantom paints nothing"
+               (and (> r 240) (> g 240) (> bcol 240)))))
+    (let ((px (round (+ (closure.engine:box-x a) 2d0)))
+          (py (round (+ (closure.engine:box-y a) 10d0))))
+      (multiple-value-bind (r g bcol) (png-rgb path px py)
+        (check "the letter before the phantom is still painted"
+               (< (+ r g bcol) 400))))))
+
 (defun test-disclosure-marker ()
   (let ((path "/tmp/closure-engine-disclosure.png"))
     (closure.engine:render-html
@@ -9101,6 +9131,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-math-multiscripts)
   (test-math-padded)
   (test-math-hidden)
+  (test-math-phantom)
   (test-disclosure-marker)
   (test-ordered-marker)
   (test-file-input-paint)

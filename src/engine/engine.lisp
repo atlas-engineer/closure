@@ -61,6 +61,7 @@ script element after style and layout. Left unset until that engine exists.")
    ruby > rt { font-size: 50%; }
    rp { display: none; }
    annotation, annotation-xml { display: none; }
+   mphantom { visibility: hidden; }
    maction > :not(:first-child) { display: none; }
    sub { vertical-align: sub; font-size: smaller; }
    sup { vertical-align: super; font-size: smaller; }
