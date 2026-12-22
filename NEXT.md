@@ -748,7 +748,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/wpt/rendering/replaced-elements/the-select-element/select-empty.html`: Ignore display:none options when sizing and painting a select
 - `html/wpt/rendering/replaced-elements/the-select-element/select-text-decoration.html`: Keep ancestor text-decoration and color from painting inside a select
 - `html/wpt/rendering/sections/headingoffset-and-headingreset.html`: Apply headingoffset levels to :heading styles and labels
+- `html/wpt/rendering/the-details-element/details-content-pseudo-attr.html`: Generate ::details-content ::before and ::after from attr()
 
 ## Next
 
-1. `html/wpt/rendering/the-details-element/details-content-pseudo-attr.html`
+1. `html/wpt/rendering/the-details-element/details-display-type-001.html`

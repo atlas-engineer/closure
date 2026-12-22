@@ -20,6 +20,9 @@
   after-style
   first-letter-style
   placeholder-style
+  details-content-style
+  details-content-before-style
+  details-content-after-style
   shadow-root)
 
 (defstruct (dom-text (:include dom-node))

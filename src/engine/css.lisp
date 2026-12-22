@@ -1545,6 +1545,56 @@ Return a color list, or NIL when the value is rejected."
                 (intern (string-upcase first) :keyword)
                 computed)))))))
 
+(defun parse-content-attr (tokens)
+  "Parse the inside of attr() for a content value. Returns (:attr NAME FALLBACK)."
+  (let ((name nil)
+        (fallback nil)
+        (seen-comma nil))
+    (dolist (tk tokens)
+      (cond
+        ((and (null name) (not seen-comma) (eq (tok-kind tk) :ident))
+         (setf name (tok-text tk)))
+        ((and name (not seen-comma) (eq (tok-kind tk) :comma))
+         (setf seen-comma t))
+        ((and seen-comma (null fallback) (eq (tok-kind tk) :string))
+         (setf fallback (tok-text tk)))
+        (t (return-from parse-content-attr nil))))
+    (when name
+      (list :attr name (if seen-comma (or fallback "") nil)))))
+
+(defun parse-content-value (tokens)
+  "Content keywords, quoted strings, and attr() with an optional fallback."
+  (cond
+    ((and tokens (null (cdr tokens)) (eq (tok-kind (car tokens)) :ident)
+          (member (tok-text (car tokens)) '("none" "normal" "open-quote" "close-quote")
+                  :test #'string=))
+     (intern (string-upcase (tok-text (car tokens))) :keyword))
+    (t
+     (let ((parts nil)
+           (rest tokens)
+           (saw-attr nil))
+       (loop while rest do
+         (let ((tk (car rest)))
+           (cond
+             ((eq (tok-kind tk) :string)
+              (push (tok-text tk) parts)
+              (pop rest))
+             ((and (eq (tok-kind tk) :function)
+                   (string= (tok-text tk) "attr"))
+              (multiple-value-bind (inside more) (take-until-rparen (cdr rest))
+                (let ((attr (parse-content-attr inside)))
+                  (unless attr (return-from parse-content-value nil))
+                  (push attr parts)
+                  (setf saw-attr t
+                        rest more))))
+             (t (pop rest)))))
+       (setf parts (nreverse parts))
+       (cond
+         ((null parts) nil)
+         ((and (not saw-attr) (every #'stringp parts))
+          (apply #'concatenate 'string parts))
+         (t (cons :content parts)))))))
+
 (defun parse-longhand (property tokens)
   (labels ((kw (allowed)
              (multiple-value-bind (k r) (kw-list tokens allowed)
@@ -1691,12 +1741,7 @@ Return a color list, or NIL when the value is rejected."
       ((:text-shadow) (parse-box-shadow tokens))
       ((:transform) (let ((ops (parse-transform tokens))) (when ops ops)))
       ((:transform-origin) (parse-transform-origin tokens))
-      ((:content)
-       (cond ((and tokens (eq (tok-kind (car tokens)) :ident)
-                   (member (tok-text (car tokens)) '("none" "normal" "open-quote" "close-quote") :test #'string=))
-              (intern (string-upcase (tok-text (car tokens))) :keyword))
-             (t (let ((strs (mapcar #'tok-text (remove-if-not (lambda (tk) (eq (tok-kind tk) :string)) tokens))))
-                  (when strs (apply #'concatenate 'string strs))))))
+      ((:content) (parse-content-value tokens))
       ((:quotes)
        (cond ((and tokens (eq (tok-kind (car tokens)) :ident)
                    (member (tok-text (car tokens)) '("none" "auto") :test #'string=))
@@ -1924,14 +1969,21 @@ Return a color list, or NIL when the value is rejected."
                        (when (and (string= name "heading")
                                   (not (parse-heading-selector-levels arg)))
                          (return-from read-pseudo nil)))
-                     (when (or element (member name '("before" "after" "first-line" "first-letter" "placeholder") :test #'string=))
-                       (setf (sel-pseudo-element comp) name)
-                       (when arg (push (cons name arg) (sel-pseudos comp))))
-                     (unless (and (sel-pseudo-element comp) (equal (sel-pseudo-element comp) name) (null arg))
-                       (push (cons name (if (member name '("not" "is" "where") :test #'string=)
-                                            (parse-selector-list (or arg ""))
-                                            arg))
-                             (sel-pseudos comp))))
+                     (let ((as-element
+                             (or element
+                                 (member name '("before" "after" "first-line" "first-letter" "placeholder")
+                                         :test #'string=))))
+                       (when as-element
+                         (setf (sel-pseudo-element comp)
+                               (if (sel-pseudo-element comp)
+                                   (concatenate 'string (sel-pseudo-element comp) "::" name)
+                                   name))
+                         (when arg (push (cons name arg) (sel-pseudos comp))))
+                       (unless (and as-element (null arg))
+                         (push (cons name (if (member name '("not" "is" "where") :test #'string=)
+                                              (parse-selector-list (or arg ""))
+                                              arg))
+                               (sel-pseudos comp)))))
                    t))))
       (loop
         (skip)
@@ -1976,7 +2028,11 @@ Return a color list, or NIL when the value is rejected."
         (incf classes (length (sel-attrs comp)))
         (when (and (sel-type comp) (not (eq (sel-type comp) :*)))
           (incf types))
-        (when (sel-pseudo-element comp) (incf types))
+        (when (sel-pseudo-element comp)
+          (incf types (1+ (loop with name = (sel-pseudo-element comp)
+                                for i from 0 below (1- (length name))
+                                count (and (char= (char name i) #\:)
+                                           (char= (char name (1+ i)) #\:))))))
         (dolist (ps (sel-pseudos comp))
           (cond
             ((equal (car ps) "where"))
@@ -4146,6 +4202,13 @@ author font-size still wins."
                          (cascade-element el rules nil "before" st))
                    (setf (dom-element-after-style el)
                          (cascade-element el rules nil "after" st))
+                   (when (string-equal (dom-element-tag el) "details")
+                     (let ((content-style (cascade-element el rules nil "details-content" st)))
+                       (setf (dom-element-details-content-style el) content-style)
+                       (setf (dom-element-details-content-before-style el)
+                             (cascade-element el rules nil "details-content::before" content-style))
+                       (setf (dom-element-details-content-after-style el)
+                             (cascade-element el rules nil "details-content::after" content-style))))
                    (setf (dom-element-first-letter-style el)
                          (when (first-letter-rule-p el rules)
                            (cascade-element el rules nil "first-letter" st)))
@@ -4259,13 +4322,37 @@ author font-size still wins."
          (offset (if (eq kind :close-quote) 1 0)))
     (or (and pairs (nth (+ (* pair 2) offset) pairs)) "")))
 
-(defun generated-text (style element)
-  "Text for a :before or :after style, resolving open-quote and close-quote."
+(defun content-attr-text (part element)
+  "Resolve (:attr NAME FALLBACK) against ELEMENT. Missing attributes use FALLBACK."
+  (let ((value (and element (dom-attr element (second part)))))
+    (if value value (or (third part) ""))))
+
+(defun content-literal-text (content)
+  "Quoted strings from a content value. attr() and other functions stay unused."
+  (cond ((stringp content) content)
+        ((and (consp content) (eq (car content) :attr)) nil)
+        ((and (consp content) (eq (car content) :content))
+         (let ((strs (remove-if-not #'stringp (cdr content))))
+           (when strs (apply #'concatenate 'string strs))))
+        (t nil)))
+
+(defun generated-text (style element &key resolve-attr)
+  "Text for a :before or :after style, resolving quotes. attr() is resolved only when asked."
   (let ((c (and style (computed-content style))))
     (cond ((stringp c) c)
           ((member c '(:open-quote :close-quote))
            (quote-glyph element c style))
-          (t nil))))
+          ((and resolve-attr (consp c) (eq (car c) :attr))
+           (content-attr-text c element))
+          ((and resolve-attr (consp c) (eq (car c) :content))
+           (apply #'concatenate 'string
+                  (mapcar (lambda (part)
+                            (cond ((stringp part) part)
+                                  ((and (consp part) (eq (car part) :attr))
+                                   (content-attr-text part element))
+                                  (t "")))
+                          (cdr c))))
+          (t (content-literal-text c)))))
 
 (defun content-string (style)
   (generated-text style nil))

@@ -2771,6 +2771,54 @@
                 (null (closure.engine::box-marker nested))
                 (eq (closure.engine::box-marker direct) :disclosure-open)))))
 
+(defun test-details-content-pseudo-attr ()
+  (flet ((painted (box)
+           (let ((text nil))
+             (labels ((walk (node)
+                        (when node
+                          (when (eq (closure.engine::box-kind node) :text)
+                            (push (or (closure.engine::box-text node) "") text))
+                          (dolist (child (closure.engine::box-children node))
+                            (walk child)))))
+               (walk box))
+             (format nil "~{~A~}" (nreverse text)))))
+    (let* ((root (closure.engine:layout-html
+                  "<style>
+                     details::before { content: 'D'; }
+                     ::details-content::before { content: attr(data-mark, 'miss'); }
+                     ::details-content::after { content: attr(data-end); }
+                   </style>
+                   <details id='open' open data-mark='M' data-end='Z'><summary id='sum'>Sum</summary>Body</details>
+                   <details id='fallback' open><summary>Ask</summary>More</details>
+                   <details id='shut' data-mark='M' data-end='Z'><summary id='closed'>Shut</summary>Hidden</details>"
+                  :width 400 :height 200
+                  :stylesheet "body{margin:0}"))
+           (open (closure.engine:find-box root "open"))
+           (fallback (closure.engine:find-box root "fallback"))
+           (shut (closure.engine:find-box root "shut")))
+      (check "details-content attr() wraps the open body after the summary"
+             (and open (string= (painted open) "DSumMBodyZ")))
+      (check "a missing details-content attribute uses the attr() fallback"
+             (and fallback (string= (painted fallback) "DAskmissMore")))
+      (check "a closed details hides ::details-content generated text"
+             (and shut (string= (painted shut) "DShut")))))
+  (let* ((root (closure.engine:layout-html
+                "<style>div::before { content: attr(data-mark) '. '; }</style>
+                 <div id='mark' data-mark='3'>Three</div>"
+                :width 200 :height 40
+                :stylesheet "body{margin:0}"))
+         (box (closure.engine:find-box root "mark"))
+         (text nil))
+    (labels ((walk (node)
+               (when node
+                 (when (eq (closure.engine::box-kind node) :text)
+                   (push (or (closure.engine::box-text node) "") text))
+                 (dolist (child (closure.engine::box-children node))
+                   (walk child)))))
+      (walk box))
+    (check "ordinary generated content still ignores attr()"
+           (and box (string= (format nil "~{~A~}" (nreverse text)) ". Three")))))
+
 (defun test-details-group-insertion ()
   (let ((root (closure.engine:layout-html
                "<div id=slot></div>
@@ -13250,6 +13298,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-table-layout-fixed)
   (test-popover)
   (test-details-no-summary)
+  (test-details-content-pseudo-attr)
   (test-details-hidden-first-summary)
   (test-details-direct-summary-marker)
   (test-details-group-insertion)

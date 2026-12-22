@@ -115,7 +115,12 @@ NIL when the control still paints as a replaced image or a broken-image box."
     (when alt
       (return-from flow-nodes
         (list (make-dom-text :parent element :text alt)))))
-  (let ((out nil))
+  (let ((out nil)
+        (details-open (and (string-equal (dom-element-tag element) "details")
+                           (dom-attr element "open")))
+        (summary (and (string-equal (dom-element-tag element) "details")
+                      (details-summary element)))
+        (content-started nil))
     (labels ((add-generated (text style)
                (when (and text (not (string= text "")))
                  (push (list :gen text style) out)))
@@ -127,10 +132,30 @@ NIL when the control still paints as a replaced image or a broken-image box."
                    ((eq (computed-display (dom-element-style c)) :none))
                    ((eq (computed-display (dom-element-style c)) :contents)
                     (walk (flow-children c)))
-                   (t (push c out))))))
+                   (t (push c out)))))
+             (start-details-content ()
+               (unless content-started
+                 (setf content-started t)
+                 (add-generated
+                  (generated-text (dom-element-details-content-before-style element) element
+                                  :resolve-attr t)
+                  (dom-element-details-content-before-style element)))))
       (add-generated (generated-text (dom-element-before-style element) element)
                      (dom-element-before-style element))
-      (walk (flow-children element))
+      (if details-open
+          (dolist (c (flow-children element))
+            (if (and summary (eq c summary))
+                (walk (list c))
+                (progn
+                  (start-details-content)
+                  (walk (list c)))))
+          (walk (flow-children element)))
+      (when details-open
+        (start-details-content)
+        (add-generated
+         (generated-text (dom-element-details-content-after-style element) element
+                         :resolve-attr t)
+         (dom-element-details-content-after-style element)))
       (add-generated (generated-text (dom-element-after-style element) element)
                      (dom-element-after-style element))
       (nreverse out))))
