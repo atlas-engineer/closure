@@ -340,7 +340,7 @@ css/flex/align-self	PASS
 css/flex/percentage-gap	ERROR
 css/grid/unequal-fractions	PASS
 css/grid/minmax-floor	FAIL
-css/grid/negative-lines	ERROR
+css/grid/negative-lines	PASS
 css/grid/area	PASS
 css/grid/span-includes-gap	FAIL
 css/grid/implicit-row	FAIL

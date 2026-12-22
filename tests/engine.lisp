@@ -2819,6 +2819,83 @@
     (check "ordinary generated content still ignores attr()"
            (and box (string= (format nil "~{~A~}" (nreverse text)) ". Three")))))
 
+(defun test-details-subgrid-display-contents ()
+  (let* ((root (closure.engine:layout-html
+                "<style>
+                   .g { display:grid; grid: 20px 40px / 50px 80px; width:130px; }
+                   details { display:grid; grid-template: subgrid / subgrid;
+                             grid-area: 1 / 1 / 3 / 3; }
+                   details[open]::details-content { display: contents; }
+                   summary { display:block; grid-area: 1 / 1; }
+                   .c { grid-area: 2 / 2; height: 10px; }
+                 </style>
+                 <div class='g' id='g'>
+                   <details id='open' open>
+                     <summary id='sum'>S</summary>
+                     <div class='c' id='body'>C</div>
+                   </details>
+                 </div>
+                 <div class='g' id='shutwrap'>
+                   <details id='shut'>
+                     <summary id='closed'>S</summary>
+                     <div class='c' id='hidden'>C</div>
+                   </details>
+                 </div>"
+                :width 200 :height 160
+                :stylesheet "body{margin:0}"))
+         (grid (closure.engine:find-box root "g"))
+         (summary (closure.engine:find-box root "sum"))
+         (body (closure.engine:find-box root "body"))
+         (closed (closure.engine:find-box root "closed"))
+         (hidden (closure.engine:find-box root "hidden")))
+    (check "an open details subgrid places the summary on the first parent track"
+           (and grid summary
+                (~ (closure.engine:box-x summary) (closure.engine:box-x grid))
+                (~ (closure.engine:box-y summary) (closure.engine:box-y grid))
+                (~ (closure.engine:box-width summary) 50d0)))
+    (check "display:contents lets the details body occupy the spanned parent track"
+           (and grid body
+                (~ (closure.engine:box-x body) (+ (closure.engine:box-x grid) 50d0))
+                (~ (closure.engine:box-y body) (+ (closure.engine:box-y grid) 20d0))
+                (~ (closure.engine:box-width body) 80d0)))
+    (check "a closed details keeps the subgrid body out of layout"
+           (and closed (null hidden))))
+  (let* ((root (closure.engine:layout-html
+                "<style>
+                   html,body { margin:0; font:16px/1 monospace; }
+                   .wrapper { display:grid; gap:0;
+                              grid-template-columns: 150px 100px 150px 100px;
+                              grid-template-rows: repeat(3,auto); }
+                   .box { padding:20px; }
+                   .a { grid-column: 1 / 3; }
+                   .b { grid-column: 4; }
+                   .c { grid-column: 1; grid-row: 2 / 4; }
+                   .d { grid-column: 2 / 5; grid-row: 2 / 4;
+                        display:grid; gap:20px; grid: subgrid / subgrid; }
+                 </style>
+                 <div class='wrapper'>
+                   <div class='box a' id='a'>A</div>
+                   <div class='box b'>B</div>
+                   <div class='box c'>C</div>
+                   <div class='box d' id='d'>
+                     <div class='box' id='e'>E</div>
+                     <div class='box'>F</div>
+                     <div class='box'>G</div>
+                     <div class='box' id='h'>H</div>
+                     <div class='box'>I</div>
+                   </div>
+                 </div>"
+                :width 800 :height 600
+                :stylesheet "body{margin:0}"))
+         (d (closure.engine:find-box root "d"))
+         (e (closure.engine:find-box root "e"))
+         (h (closure.engine:find-box root "h")))
+    (check "a subgrid with a larger gap keeps the second row under the first"
+           (and d e h
+                (~ (closure.engine:box-height d) 172d0)
+                (~ (closure.engine:box-y h)
+                   (+ (closure.engine:box-y e) 76d0))))))
+
 (defun test-details-group-insertion ()
   (let ((root (closure.engine:layout-html
                "<div id=slot></div>
@@ -13299,6 +13376,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-popover)
   (test-details-no-summary)
   (test-details-content-pseudo-attr)
+  (test-details-subgrid-display-contents)
   (test-details-hidden-first-summary)
   (test-details-direct-summary-marker)
   (test-details-group-insertion)

@@ -236,6 +236,13 @@ two</xmp>
   <p><select style="line-height:40px;width:80px"><option>A</option></select></p>
   <p style="color:red;text-decoration:underline"><select><option>Foobar</option></select></p>
   <details open attr-a=" [after]" attr-b="[before] "><summary>details</summary>content</details>
+  <div style="display:grid;grid:20px 28px / 48px 64px;width:112px;margin:8px 0 0">
+    <div style="grid-area:1 / 2;background:aqua">before</div>
+    <details open style="display:grid;grid-template:subgrid / subgrid;grid-area:1 / 1 / 3 / 3">
+      <summary style="grid-area:1 / 1;background:fuchsia">summary</summary>
+      <div style="grid-area:2 / 2;background:silver">contents</div>
+    </details>
+  </div>
   <plaintext>one
 two</plaintext>
 </body>

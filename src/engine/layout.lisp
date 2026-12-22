@@ -479,6 +479,15 @@ A replaced image does not stretch to the container the way an ordinary block doe
 (defvar *layout-boxes* (make-hash-table :test #'eq)
   "Element to principal box for the layout in progress.")
 
+(defvar *subgrid-col-sizes* nil
+  "Adopted column sizes while laying out a column subgrid, or NIL.")
+(defvar *subgrid-row-sizes* nil
+  "Adopted row sizes while laying out a row subgrid, or NIL.")
+(defvar *subgrid-col-gap* nil
+  "Parent column gap inherited by a column subgrid, or NIL.")
+(defvar *subgrid-row-gap* nil
+  "Parent row gap inherited by a row subgrid, or NIL.")
+
 (defun make-element-box (el kind style)
   (let ((box (make-box :kind kind
                        :element el
@@ -1056,7 +1065,8 @@ Indented group options count only for a list select."
       ((eq disp :none) nil)
       ((member disp '(:flex :inline-flex))
        (layout-flex el x y avail-w avail-h containing :shrink shrink))
-      ((member disp '(:grid :inline-grid))
+      ((or (member disp '(:grid :inline-grid))
+           (grid-lanes-subgrid-parent-p el style))
        (layout-grid el x y avail-w avail-h containing))
       ((member disp '(:table :inline-table))
        (layout-table el x y avail-w avail-h containing))
@@ -3488,8 +3498,9 @@ character of PARAGRAPH, or LTR when none is found."
                             (dom-element-style n)
                             (eq (computed-direction (dom-element-style n)) :rtl))
                        (feed-reversed n))
-                      ((let ((display (computed-display (dom-element-style n))))
-                         (or (eq display :inline) (ruby-display-p display)))
+                      ((and (let ((display (computed-display (dom-element-style n))))
+                              (or (eq display :inline) (ruby-display-p display)))
+                            (not (grid-lanes-subgrid-parent-p n (dom-element-style n))))
                        (let ((before (generated-text (dom-element-before-style n) n))
                              (after (generated-text (dom-element-after-style n) n)))
                          (when before
@@ -3543,10 +3554,11 @@ character of PARAGRAPH, or LTR when none is found."
                         ((and (string-equal (dom-element-tag child) "bdo")
                               (not (eq (computed-direction (dom-element-style child)) :rtl)))
                          (feed-inline (dom-node-children child) (dom-element-style child) child))
-                        ((or (member (computed-display (dom-element-style child))
-                                     '(:inline :contents))
-                             (ruby-display-p (computed-display (dom-element-style child)))
-                             (string-equal (dom-element-tag child) "bdo"))
+                        ((and (or (member (computed-display (dom-element-style child))
+                                          '(:inline :contents))
+                                  (ruby-display-p (computed-display (dom-element-style child)))
+                                  (string-equal (dom-element-tag child) "bdo"))
+                              (not (grid-lanes-subgrid-parent-p child (dom-element-style child))))
                          (feed-reversed child))
                         (t (emit-atomic child))))))
                  (when before
@@ -4245,13 +4257,61 @@ block's padding edge, not its border box."
                      :initial-element :auto))
         (when (eq axis :columns) (list :auto)))))
 
+(defun grid-line-number (line count)
+  "Resolve a grid line. Negative lines count back from the end of COUNT tracks."
+  (cond ((null line) nil)
+        ((minusp line) (max 1 (+ count 2 line)))
+        (t line)))
+
+(defun grid-placement-start-span (spec count)
+  "Return the 1-based start line and span of a parsed grid placement."
+  (let* ((start (grid-line-number (car spec) count))
+         (raw (cdr spec))
+         (end (and (consp raw) (eq (car raw) :end)
+                   (grid-line-number (cdr raw) count))))
+    (cond (end
+           (let ((origin (or start (max 1 (1- end)))))
+             (values origin (max 1 (- end origin)))))
+          (t (values start (if (integerp raw) raw 1))))))
+
 (defun grid-span-size (tracks span gap)
-  (let* ((start (max 0 (1- (or (car span) 1))))
-         (count (max 1 (or (cdr span) 1)))
-         (end (min (length tracks) (+ start count))))
-    (when (< start (length tracks))
-      (+ (loop for i from start below end sum (nth i tracks))
-         (* gap (max 0 (1- (- end start))))))))
+  (multiple-value-bind (start-line count)
+      (grid-placement-start-span span (length tracks))
+    (let* ((start (max 0 (1- (or start-line 1))))
+           (count (max 1 (or count 1)))
+           (end (min (length tracks) (+ start count))))
+      (when (< start (length tracks))
+        (+ (loop for i from start below end sum (nth i tracks))
+           (* gap (max 0 (1- (- end start)))))))))
+
+(defun grid-track-list (tracks)
+  "Track lists are sequences. The subgrid keyword is not a track list."
+  (and (listp tracks) tracks))
+
+(defun grid-track-flexible-p (track)
+  "True when a spanning item may still grow TRACK."
+  (or (null track)
+      (member track '(:auto :min-content :max-content))
+      (and (consp track) (eq (car track) :minmax)
+           (grid-track-flexible-p (third track)))))
+
+(defun grid-span-used-size (sizes start span gap)
+  (let ((end (min (length sizes) (+ start (max 1 span)))))
+    (+ (loop for i from start below end sum (nth i sizes))
+       (* (or gap 0d0) (max 0 (1- (- end start)))))))
+
+(defun grow-grid-span (sizes tracks start span item-size gap)
+  "Share a spanning item's extra size across the flexible tracks it covers."
+  (let* ((span (max 1 (or span 1)))
+         (end (min (length sizes) (+ start span)))
+         (extra (- item-size (grid-span-used-size sizes start span gap)))
+         (flex (loop for i from start below end
+                     when (grid-track-flexible-p (nth i tracks))
+                       collect i)))
+    (when (and (> extra 0.01d0) flex)
+      (let ((share (/ extra (length flex))))
+        (dolist (i flex)
+          (incf (nth i sizes) share))))))
 
 (defun abspos-safe-area (container child content-w content-h)
   "Return the grid area size used to decide safe overflow."
@@ -4259,8 +4319,8 @@ block's padding edge, not its border box."
          (rows (computed-grid-abs-rows container))
          (col (computed-grid-abs-column child))
          (row (computed-grid-abs-row child))
-         (col-sizes (when cols (resolve-track-sizes cols content-w (computed-column-gap container))))
-         (row-sizes (when rows (resolve-track-sizes rows content-h (computed-row-gap container)))))
+         (col-sizes (when (listp cols) (resolve-track-sizes cols content-w (computed-column-gap container))))
+         (row-sizes (when (listp rows) (resolve-track-sizes rows content-h (computed-row-gap container)))))
     (values (or (and col-sizes col (grid-span-size col-sizes col (computed-column-gap container)))
                 content-w)
             (or (and row-sizes row (grid-span-size row-sizes row (computed-row-gap container)))
@@ -4529,39 +4589,163 @@ block's padding edge, not its border box."
           (incf (nth (car f) sizes) (* free (/ (cdr f) flex-sum))))))
     sizes))
 
+(defun grid-generated-item-p (node)
+  (let ((display (and (consp node) (eq (car node) :gen) (third node)
+                      (computed-display (third node)))))
+    (and display (not (member display '(:none :inline :contents))))))
+
+(defun grid-item-style (node)
+  (cond ((dom-element-p node) (dom-element-style node))
+        ((grid-generated-item-p node) (third node))))
+
+(defun multicol-ancestor-p (el)
+  (loop for node = el then (dom-node-parent node)
+        while (dom-element-p node)
+          thereis (let* ((style (dom-element-style node))
+                         (count (and style (computed-column-count style)))
+                         (raw (and style (style-value style :columns))))
+                    (or (and (numberp count) (> count 1))
+                        (and (consp raw) (eq (car raw) :raw)
+                             (let ((n (ignore-errors (parse-integer (cdr raw) :junk-allowed t))))
+                               (and n (> n 1))))))))
+
+(defun grid-lanes-subgrid-parent-p (el style)
+  "A grid-lanes box still has to hand its tracks to a subgrid child."
+  (and style
+       (not (member (computed-display style) '(:grid :inline-grid :none :contents)))
+       (or (grid-track-list (computed-grid-columns style))
+           (grid-track-list (computed-grid-rows style)))
+       ;; Inline column grid-lanes matched their references while still inline.
+       (or (not (eq (computed-display style) :inline))
+           (and (grid-track-list (computed-grid-rows style))
+                (null (grid-track-list (computed-grid-columns style)))))
+       (some (lambda (child)
+               (and (dom-element-p child)
+                    (let ((st (dom-element-style child)))
+                      (or (grid-subgrid-p st :columns)
+                          (grid-subgrid-p st :rows)))))
+             (flow-children el))))
+
+(defun grid-subgrid-p (style axis)
+  (and style
+       (eq (if (eq axis :columns)
+               (computed-grid-columns style)
+               (computed-grid-rows style))
+           :subgrid)))
+
+(defun grid-track-slice (sizes start span)
+  (loop for i from start below (min (+ start (max 1 span)) (length sizes))
+        collect (nth i sizes)))
+
+(defun subgrid-content-tracks (sizes gap start-edge end-edge)
+  "Fit adopted parent tracks into the subgrid content box.
+Internal gaps sit half in each neighboring track; the outer edges lose border and padding."
+  (when sizes
+    (let ((n (length sizes))
+          (half (/ (or gap 0d0) 2d0)))
+      (loop for size in sizes
+            for i from 0
+            collect (max 0d0 (- size
+                                (if (zerop i) start-edge half)
+                                (if (= i (1- n)) end-edge half)))))))
+
+(defun layout-generated-grid-item (item avail-w element)
+  "A generated grid item is a block box with the pseudo-element's style."
+  (let* ((text (second item))
+         (style (third item))
+         (box (make-box :kind :block :style style :element element)))
+    (multiple-value-bind (bw ml mr cw) (solve-width style avail-w)
+      (declare (ignore ml mr))
+      (multiple-value-bind (bt br bb bl) (border4 style)
+        (multiple-value-bind (pt pr pb pl) (pad4 style avail-w)
+          (setf cw (max 0d0 (- bw bl br pl pr)))
+          (let* ((line (layout-inline-run (list (make-dom-text :text (or text "")))
+                                          (+ bl pl) (+ bt pt) cw style))
+                 (content-h (if line (box-h line) (used-line-height style))))
+            (setf (box-x box) 0d0
+                  (box-y box) 0d0
+                  (box-w box) bw
+                  (box-h box) (+ content-h bt bb pt pb)
+                  (box-children box) (and line (list line)))
+            box))))))
+
+(defun layout-grid-in-flow-item (item avail-w row-sizes col-sizes col-gap row-gap el)
+  (cond
+    ((grid-generated-item-p item)
+     (layout-generated-grid-item item avail-w el))
+    ((dom-element-p item)
+     (let ((st (dom-element-style item)))
+       (if (and st (member (computed-display st) '(:grid :inline-grid))
+                (eq (computed-writing-mode st)
+                    (computed-writing-mode (dom-element-style el)))
+                (not (multicol-ancestor-p el))
+                (or (and (grid-subgrid-p st :columns) col-sizes)
+                    (and (grid-subgrid-p st :rows) row-sizes)))
+           (let ((*subgrid-col-sizes* (and (grid-subgrid-p st :columns) col-sizes))
+                 (*subgrid-row-sizes* (and (grid-subgrid-p st :rows) row-sizes))
+                 (*subgrid-col-gap* col-gap)
+                 (*subgrid-row-gap* row-gap))
+             (layout-element item 0d0 0d0 avail-w nil nil))
+           (layout-element item 0d0 0d0 avail-w nil nil))))))
+
 (defun layout-grid (el x y avail-w avail-h containing)
   (let* ((style (dom-element-style el))
          (box (make-element-box el :grid style)))
     (multiple-value-bind (bw ml mr cw) (solve-width style avail-w)
       (declare (ignore mr))
-      (multiple-value-bind (bt br bb bl) (border4 style)
-        (declare (ignore br))
+        (multiple-value-bind (bt br bb bl) (border4 style)
         (multiple-value-bind (pt pr pb pl) (pad4 style avail-w)
-          (declare (ignore pr))
-          (let* ((col-gap (computed-column-gap style))
-                 (row-gap (computed-row-gap style))
+          (let* ((subgrid-cols (and (grid-subgrid-p style :columns) *subgrid-col-sizes*))
+                 (subgrid-rows (and (grid-subgrid-p style :rows) *subgrid-row-sizes*))
+                 (col-gap (if (and subgrid-cols
+                                   (zerop (computed-column-gap style))
+                                   *subgrid-col-gap*)
+                              *subgrid-col-gap*
+                              (computed-column-gap style)))
+                 (row-gap (if (and subgrid-rows
+                                   (zerop (computed-row-gap style))
+                                   *subgrid-row-gap*)
+                              *subgrid-row-gap*
+                              (computed-row-gap style)))
                  ;; A fieldset's grid template belongs to its contents. The
                  ;; anonymous fieldset content box uses the same tracks and areas.
-                 (cols (resolve-track-sizes
-                        (grid-area-tracks style :columns
-                                          (string= (dom-element-tag el) "fieldset"))
-                        cw col-gap))
+                 (col-tracks (grid-area-tracks style :columns
+                                               (string= (dom-element-tag el) "fieldset")))
+                 (cols (cond (subgrid-cols
+                              (subgrid-content-tracks subgrid-cols col-gap
+                                                      (+ bl pl) (+ br pr)))
+                             ((eq col-tracks :subgrid)
+                              (resolve-track-sizes (list :auto) cw col-gap))
+                             (t (resolve-track-sizes col-tracks cw col-gap))))
                  (items (remove-if #'out-of-flow-p
-                                   (remove-if-not #'dom-element-p (flex-items el))))
+                                   (remove-if-not (lambda (node)
+                                                    (or (dom-element-p node)
+                                                        (grid-generated-item-p node)))
+                                                  (flex-items el))))
                  (abs-items (remove-if-not #'out-of-flow-p
                                            (remove-if-not #'dom-element-p (flex-items el))))
-                 (flow-col (eq (computed-grid-auto-flow style) :column))
+                 (flow-col (or (eq (computed-grid-auto-flow style) :column)
+                               (and (grid-lanes-subgrid-parent-p el style)
+                                    (grid-track-list (computed-grid-rows style))
+                                    (null (grid-track-list (computed-grid-columns style))))))
                  (cursor-c 0) (cursor-r 0)
                  (placements nil)
-                 (nrow 0) (ncol (length cols)))
+                 (nrow 0) (ncol (length cols))
+                 (col-lines (length cols))
+                 (explicit-row-tracks (cond (subgrid-rows subgrid-rows)
+                                            ((listp (computed-grid-rows style))
+                                             (expand-repeats (computed-grid-rows style)
+                                                             (or (definite-length (computed-height style) avail-w) 0d0)))
+                                            (t nil)))
+                 (row-lines (length explicit-row-tracks)))
             (dolist (it items)
-              (let* ((st (dom-element-style it))
+              (let* ((st (grid-item-style it))
                      (gs (computed-grid-column st))
-                     (gr (computed-grid-row st))
-                     (cspan (or (and gs (cdr gs)) 1))
-                     (rspan (or (and gr (cdr gr)) 1))
-                     (cs (and gs (car gs)))
-                     (rs (and gr (car gr))))
+                     (gr (computed-grid-row st)))
+                (multiple-value-bind (cs cspan)
+                    (if gs (grid-placement-start-span gs col-lines) (values nil 1))
+                (multiple-value-bind (rs rspan)
+                    (if gr (grid-placement-start-span gr row-lines) (values nil 1))
                 (multiple-value-bind (ac ar acs ars)
                     (grid-named-area (computed-grid-areas style)
                                      (computed-grid-area-name st))
@@ -4578,39 +4762,79 @@ block's padding edge, not its border box."
                 (setf ncol (max ncol (+ (1- cs) cspan)))
                 (setf nrow (max nrow (+ (1- rs) rspan)))
                 (if flow-col
-                    (setf cursor-r (+ (1- rs) rspan))
+                    (progn
+                      (unless (and (grid-lanes-subgrid-parent-p el style) gr)
+                        (setf cursor-r (+ (1- rs) rspan)))
+                      (when (and (grid-lanes-subgrid-parent-p el style)
+                                 (>= cursor-r (max 1 row-lines)))
+                        (setf cursor-r 0)
+                        (incf cursor-c)))
                     (progn
                       (setf cursor-c (+ (1- cs) cspan))
                       (when (>= cursor-c ncol)
                         (setf cursor-c 0)
-                        (incf cursor-r))))))
+                        (incf cursor-r))))))))
             (when (< (length cols) ncol)
               (setf cols (append cols (make-list (- ncol (length cols)) :initial-element
                                                  (/ cw (max 1 ncol))))))
             (let* ((explicit-rows (computed-grid-rows style))
-                   (row-count (max 1 nrow (length explicit-rows)))
+                   (row-count (max 1 nrow
+                                   (cond (subgrid-rows (length subgrid-rows))
+                                         ((listp explicit-rows) (length explicit-rows))
+                                         (t 0))))
+                   (early-rows (cond (subgrid-rows
+                                      (subgrid-content-tracks subgrid-rows row-gap
+                                                              (+ bt pt) (+ bb pb)))
+                                     ((listp explicit-rows)
+                                      (resolve-track-sizes
+                                       explicit-rows
+                                       (or (definite-length (computed-height style) avail-w) 0d0)
+                                       row-gap))))
+                   (rows-ready (and early-rows
+                                    (every (lambda (size) (> size 0.5d0)) early-rows)))
                    (measured nil))
               (dolist (p (nreverse placements))
                 (destructuring-bind (it c r cs rs) p
                   (let* ((w (loop for i from c below (min (+ c cs) (length cols))
                                   sum (nth i cols)))
-                         (child (layout-element it 0d0 0d0 (max 1d0 w) nil nil)))
+                         (child (layout-grid-in-flow-item
+                                 it (max 1d0 w)
+                                 (and rows-ready (grid-track-slice early-rows r rs))
+                                 (grid-track-slice cols c cs)
+                                 col-gap row-gap el)))
                     (when child
-                      (push (list child c r cs rs (max 1d0 w)) measured)))))
+                      (push (list child c r cs rs (max 1d0 w) it) measured)))))
               (setf measured (nreverse measured))
               (let* ((content-rows (make-list row-count :initial-element 0d0))
-                     (resolved (resolve-track-sizes
-                                (or explicit-rows
-                                    (and (string= (dom-element-tag el) "fieldset")
-                                         (grid-area-tracks style :rows t))
-                                    (make-list row-count :initial-element :auto))
-                                (or (definite-length (computed-height style) avail-w) 0d0)
-                                row-gap)))
+                     (row-space (or (definite-length (computed-height style) avail-w) 0d0))
+                     (row-defs (unless subgrid-rows
+                                 (let ((defs (cond
+                                               ((listp explicit-rows)
+                                                (expand-repeats explicit-rows row-space))
+                                               ((string= (dom-element-tag el) "fieldset")
+                                                (grid-track-list
+                                                 (grid-area-tracks style :rows t)))
+                                               (t (make-list row-count :initial-element :auto)))))
+                                   (if (and (listp defs) (< (length defs) row-count))
+                                       (append defs (make-list (- row-count (length defs))
+                                                               :initial-element :auto))
+                                       defs))))
+                     (resolved (or (and rows-ready early-rows)
+                                   (and subgrid-rows early-rows)
+                                   (resolve-track-sizes
+                                    (or (grid-track-list explicit-rows)
+                                        (and (string= (dom-element-tag el) "fieldset")
+                                             (grid-track-list
+                                              (grid-area-tracks style :rows t)))
+                                        (make-list row-count :initial-element :auto))
+                                    row-space
+                                    row-gap))))
                 (dolist (m measured)
-                  (let ((r (third m))
-                        (h (box-h (first m))))
-                    (when (< r row-count)
-                      (setf (nth r content-rows) (max (nth r content-rows) h)))))
+                  (destructuring-bind (child c r cs rs &rest rest) m
+                    (declare (ignore c cs rest))
+                    (when (and (< r row-count) (<= (or rs 1) 1))
+                      (setf (nth r content-rows)
+                            (max (nth r content-rows) (box-h child))))))
                 (when (< (length resolved) row-count)
                   (setf resolved (append resolved
                                          (make-list (- row-count (length resolved))
@@ -4618,6 +4842,44 @@ block's padding edge, not its border box."
                 (loop for i from 0 below (min row-count (length resolved))
                       when (< (nth i resolved) 0.5d0)
                         do (setf (nth i resolved) (nth i content-rows)))
+                (when row-defs
+                  (dolist (m (stable-sort (copy-list measured) #'<
+                                          :key (lambda (entry) (or (fifth entry) 1))))
+                    (destructuring-bind (child c r cs rs &rest rest) m
+                      (declare (ignore c cs rest))
+                      (when (and (> (or rs 1) 1) (< r row-count))
+                        (grow-grid-span resolved row-defs r rs (box-h child) row-gap)))))
+                (dolist (m measured)
+                  (destructuring-bind (child c r cs rs w it) m
+                    (declare (ignore child c cs w))
+                    (when (and (dom-element-p it)
+                               (> (or rs 1) 1)
+                               (grid-subgrid-p (dom-element-style it) :rows))
+                      (let* ((child-gap (computed-row-gap (dom-element-style it)))
+                             (extra (max 0d0 (- child-gap row-gap)))
+                             (need (+ child-gap (/ extra 2d0))))
+                        (loop for i from r below (min row-count (+ r rs))
+                              when (and row-defs
+                                        (< (nth i resolved) 0.5d0)
+                                        (grid-track-flexible-p (nth i row-defs)))
+                                do (setf (nth i resolved) need))))))
+                (unless rows-ready
+                  (setf measured
+                        (mapcar (lambda (m)
+                                  (destructuring-bind (child c r cs rs w it) m
+                                    (if (and (dom-element-p it)
+                                             (eq (computed-writing-mode (dom-element-style it))
+                                                 (computed-writing-mode style))
+                                             (not (multicol-ancestor-p el))
+                                             (grid-subgrid-p (dom-element-style it) :rows))
+                                        (let ((again (layout-grid-in-flow-item
+                                                      it (max 1d0 w)
+                                                      (grid-track-slice resolved r rs)
+                                                      (grid-track-slice cols c cs)
+                                                      col-gap row-gap el)))
+                                          (list (or again child) c r cs rs w it))
+                                        m)))
+                                measured)))
                 (let ((row-y (make-array row-count :initial-element 0d0))
                       (col-x (make-array (length cols) :initial-element 0d0))
                       (acc 0d0)
@@ -4631,8 +4893,8 @@ block's padding edge, not its border box."
                     (setf (aref row-y i) acc)
                     (incf acc (+ s row-gap)))
                   (dolist (m measured)
-                    (destructuring-bind (child c r cs rs w) m
-                      (declare (ignore w))
+                    (destructuring-bind (child c r cs rs w &optional it) m
+                      (declare (ignore w it))
                       (let* ((area-w (loop for i from c below (min (+ c cs) (length cols))
                                            sum (nth i cols)))
                              (area-h (loop for i from r below (min (+ r (or rs 1)) row-count)

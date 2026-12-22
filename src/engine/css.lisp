@@ -523,6 +523,10 @@ Return a color list, or NIL when the value is rejected."
       (values (intern (string-upcase id) :keyword) (cdr tokens)))))
 
 (defun parse-track-list (tokens)
+  (when (and tokens (null (cdr tokens))
+             (eq (tok-kind (car tokens)) :ident)
+             (string-equal (tok-text (car tokens)) "subgrid"))
+    (return-from parse-track-list :subgrid))
   (let ((tracks nil))
     (loop while tokens do
       (let ((tk (car tokens)))
@@ -711,7 +715,10 @@ Return a color list, or NIL when the value is rejected."
              ((num)
               (let ((end (num)))
                 (pop toks)
-                (setf span (max 1 (- end start))))))))
+                ;; Negative lines are resolved later, against the grid's line count.
+                (setf span (if (or (minusp start) (minusp end))
+                               (cons :end end)
+                               (max 1 (- end start)))))))))
         ((string= (or (ident) "") "auto")
          (pop toks)))
       (cons start span))))
@@ -1149,16 +1156,17 @@ Return a color list, or NIL when the value is rejected."
                                    (cons (intern (format nil "BORDER-~A-STYLE" s) :keyword) st)
                                    (cons (intern (format nil "BORDER-~A-COLOR" s) :keyword) (or col :currentcolor)))))))))
             ((:grid)
-             ;; Keep the shorthand off in-flow grid tracks. Absolute children
-             ;; still need the area size for safe overflow.
+             ;; The rows / columns form sizes the in-flow grid. Absolute
+             ;; children still need the same area size for safe overflow.
              (let ((expanded (expand-grid tokens)))
                (when expanded
-                 (mapcar (lambda (pair)
-                           (cons (if (eq (car pair) :grid-template-rows)
-                                     :grid-abs-rows
-                                     :grid-abs-cols)
-                                 (cddr pair)))
-                         expanded))))
+                 (append expanded
+                         (mapcar (lambda (pair)
+                                   (cons (if (eq (car pair) :grid-template-rows)
+                                             :grid-abs-rows
+                                             :grid-abs-cols)
+                                         (cddr pair)))
+                                 expanded)))))
             ((:grid-template)
              ;; The rows / columns form sizes the in-flow grid. A fieldset
              ;; uses the same template on its contents.
@@ -1169,12 +1177,13 @@ Return a color list, or NIL when the value is rejected."
                    (list (cons :grid-area-name name))
                    (let ((expanded (expand-grid-area tokens)))
                      (when expanded
-                       (mapcar (lambda (pair)
-                                 (cons (if (eq (car pair) :grid-row)
-                                           :grid-abs-row
-                                           :grid-abs-column)
-                                       (cddr pair)))
-                               expanded))))))
+                       (append expanded
+                               (mapcar (lambda (pair)
+                                         (cons (if (eq (car pair) :grid-row)
+                                                   :grid-abs-row
+                                                   :grid-abs-column)
+                                               (cddr pair)))
+                                       expanded)))))))
             ((:flex)
              (expand-flex tokens))
             ((:font)
