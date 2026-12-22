@@ -738,7 +738,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/wpt/rendering/non-replaced-elements/the-hr-element-0/color.html`: Paint hr color attributes as solid rules with a gray fallback
 - `html/wpt/rendering/non-replaced-elements/the-hr-element-0/width.html`: Parse hr width attributes as HTML dimensions and map zero to 0%
 - `html/wpt/rendering/replaced-elements/attributes-for-embedded-content-and-images/input-align-right-1.html`: Give a missing image button a broken-image box and float align=right
+- `html/wpt/rendering/replaced-elements/attributes-for-embedded-content-and-images/input-border-radius.html`: Round uniform solid borders on inputs with border-radius
 
 ## Next
 
-1. `html/wpt/rendering/replaced-elements/attributes-for-embedded-content-and-images/input-border-radius.html`
+1. `html/wpt/rendering/replaced-elements/attributes-for-embedded-content-and-images/input-image-inline-alt.html`

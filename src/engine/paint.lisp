@@ -253,13 +253,13 @@ The normal border is omitted while that image is drawn. Returns T when painted."
       (cairo-set-fill-rule cr 0))))
 
 (defun paint-rounded-border (cr box)
-  "A uniform solid border follows border-radius. The ring is filled once so a
-translucent color is not composited twice at the corners. A fieldset frame
-starts at the border through its legend, and the legend leaves a gap."
+  "A uniform solid border on a fieldset or input follows border-radius. The ring
+is filled once so a translucent color is not composited twice at the corners.
+A fieldset frame starts at the border through its legend, and the legend leaves a gap."
   (let* ((st (box-style box))
          (radius (and st (computed-radius st))))
     (when (and st (box-element box) (numberp radius) (> radius 0.5d0)
-               (string= (or (box-tag box) "") "fieldset")
+               (member (or (box-tag box) "") '("fieldset" "input") :test #'string=)
                (uniform-solid-border-p st)
                (> (box-w box) 0d0) (> (box-h box) 0d0))
       (multiple-value-bind (bt br bb bl) (border4 st)

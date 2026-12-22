@@ -10069,6 +10069,40 @@ mono two</pre>")
            (and own
                 (eq (closure.engine::computed-float (closure.engine::box-style own)) :none)))))
 
+(defun test-input-border-radius ()
+  (let* ((html "<input id='round' style='margin:0;width:80px;height:40px;padding:0;border:8px solid #000;border-radius:40px;background:#fff'>
+                <input id='square' style='margin:0;width:80px;height:40px;padding:0;border:8px solid #000;background:#fff'>")
+         (path "/tmp/closure-engine-input-border-radius.png")
+         (root (closure.engine:render-html html :width 120 :height 100
+                                          :stylesheet "body{margin:0}"
+                                          :output path))
+         (round (closure.engine:find-box root "round"))
+         (square (closure.engine:find-box root "square")))
+    (check "rounded and square inputs keep the same used size"
+           (and round square
+                (~ (closure.engine:box-width round) (closure.engine:box-width square))
+                (~ (closure.engine:box-height round) (closure.engine:box-height square))
+                (~ (closure.engine:box-width round) 80d0)
+                (~ (closure.engine:box-height round) 40d0)))
+    (let* ((rx (floor (closure.engine:box-x round)))
+           (ry (floor (closure.engine:box-y round)))
+           (rw (floor (closure.engine:box-width round)))
+           (rh (floor (closure.engine:box-height round)))
+           (sx (floor (closure.engine:box-x square)))
+           (sy (floor (closure.engine:box-y square))))
+      (multiple-value-bind (r g b) (png-rgb path rx ry)
+        (check "a large radius clamps and leaves the input corner empty"
+               (and (> r 250) (> g 250) (> b 250))))
+      (multiple-value-bind (r g b) (png-rgb path (+ rx (floor rw 2)) ry)
+        (check "the straight top edge of a rounded input stays black"
+               (and (< r 40) (< g 40) (< b 40))))
+      (multiple-value-bind (r g b) (png-rgb path (+ rx (floor rw 2)) (+ ry (floor rh 2)))
+        (check "the rounded input still fills its interior"
+               (and (> r 250) (> g 250) (> b 250))))
+      (multiple-value-bind (r g b) (png-rgb path sx sy)
+        (check "an input without radius keeps a square black corner"
+               (and (< r 40) (< g 40) (< b 40)))))))
+
 (defun test-replaced-align ()
   (let* ((png (fixture-url "square.png"))
          (root (closure.engine:layout-html
@@ -12733,6 +12767,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-row-group-align)
   (test-input-image-align)
   (test-input-image-align-right)
+  (test-input-border-radius)
   (test-replaced-align)
   (test-iframe-margin)
   (test-frame-margin)
