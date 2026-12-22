@@ -1386,6 +1386,35 @@
     (check "multiple email trims each entry without dropping empty or trailing entries"
            (equal "a@b.co,,c@d.co," (closure.engine::control-label many)))))
 
+(defun test-number-input-value ()
+  (let* ((root (closure.engine:layout-html
+                "<input id=ok type=Number placeholder=Qty value='.5e+1'>
+                 <input id=bad type=number placeholder=Qty value='+12'>
+                 <input id=dot type=number placeholder=Qty value='1.'>
+                 <input id=pad type=number placeholder=Qty value=' 3 '>"
+                :width 500 :height 80))
+         (ok (closure.engine::box-element (closure.engine:find-box root "ok")))
+         (bad (closure.engine::box-element (closure.engine:find-box root "bad")))
+         (dot (closure.engine::box-element (closure.engine:find-box root "dot")))
+         (pad (closure.engine::box-element (closure.engine:find-box root "pad"))))
+    (check "a number value keeps a leading decimal and signed exponent"
+           (and (equal ".5e+1" (closure.engine::form-control-value ok))
+                (equal ".5e+1" (closure.engine::control-label ok))))
+    (check "a leading plus, a trailing point, or surrounding space empty the field"
+           (and (equal "" (closure.engine::form-control-value bad))
+                (equal "" (closure.engine::form-control-value dot))
+                (equal "" (closure.engine::form-control-value pad))
+                (closure.engine::placeholder-shown-p bad)
+                (equal "Qty" (closure.engine::control-label bad))))
+    (closure.engine::set-form-control-value ok "-0.25")
+    (check "an assigned negative fraction stays visible"
+           (equal "-0.25" (closure.engine::control-label ok)))
+    (closure.engine::set-form-control-value ok "1e")
+    (check "an assigned incomplete exponent clears the number field"
+           (and (equal "" (closure.engine::form-control-value ok))
+                (closure.engine::placeholder-shown-p ok)
+                (equal "Qty" (closure.engine::control-label ok))))))
+
 (defun test-inline-image-baseline ()
   (let ((png "/tmp/closure-inline-img.png"))
     (write-solid-png png 8 8 0.8d0 0.1d0 0.1d0)
@@ -9412,6 +9441,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-tel-input-value)
   (test-url-input-value)
   (test-email-input-value)
+  (test-number-input-value)
   (test-external-css)
   (test-link-rel-whitespace)
   (test-link-media)

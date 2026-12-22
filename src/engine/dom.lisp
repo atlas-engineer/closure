@@ -84,6 +84,41 @@
       (walk el))
     (nreverse opts)))
 
+(defun ascii-digit-p (c)
+  (and (characterp c) (char<= #\0 c #\9)))
+
+(defun valid-floating-point-number-p (string)
+  "HTML valid floating-point number: optional minus, digits, optional fraction,
+and optional exponent. A leading plus, surrounding space, or leftover text fail."
+  (let ((n (length string))
+        (i 0))
+    (labels ((peek () (and (< i n) (char string i)))
+             (take () (prog1 (peek) (incf i)))
+             (digits ()
+               (let ((start i))
+                 (loop while (ascii-digit-p (peek)) do (incf i))
+                 (> i start))))
+      (when (eql (peek) #\-) (take))
+      (let ((whole (digits)))
+        (cond
+          ((eql (peek) #\.)
+           (take)
+           (unless (digits)
+             (return-from valid-floating-point-number-p nil)))
+          ((not whole)
+           (return-from valid-floating-point-number-p nil))))
+      (when (member (peek) '(#\e #\E))
+        (take)
+        (when (member (peek) '(#\+ #\-)) (take))
+        (unless (digits)
+          (return-from valid-floating-point-number-p nil)))
+      (and (plusp n) (= i n)))))
+
+(defun number-input-value (raw)
+  "A number field keeps a valid floating-point number and otherwise is empty."
+  (let ((value (or raw "")))
+    (if (valid-floating-point-number-p value) value "")))
+
 (defun form-control-value (el)
   "The current value of a form control. Empty string when EL is not one."
   (let ((tag (and (dom-element-p el) (dom-element-tag el))))
@@ -107,6 +142,8 @@
                          (mapcar #'trim-ws (uiop:split-string value :separator '(#\,)))))
                 ((member type '("url" "email") :test #'string=) (trim-ws value))
                 (t value))))
+           ((string= type "number")
+            (number-input-value (dom-attr el "value")))
            ((member type '("checkbox" "radio") :test #'string=)
             (if (dom-attr el "checked") "on" ""))
            ((member type '("submit" "button" "reset") :test #'string=)
@@ -139,6 +176,8 @@
                   (set-dom-attr el "checked" "checked")
                   (when (string= type "radio")
                     (uncheck-radio-group-except el)))))
+           ((string= type "number")
+            (set-dom-attr el "value" (number-input-value text)))
            (t (set-dom-attr el "value" text))))))
     text))
 

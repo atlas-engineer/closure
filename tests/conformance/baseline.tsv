@@ -137,7 +137,7 @@ html/input/value-and-size-search	PASS
 html/input/value-and-size-tel	PASS
 html/input/value-and-size-url	PASS
 html/input/value-and-size-email	PASS
-html/input/number	FAIL
+html/input/number	PASS
 html/input/date	FAIL
 html/input/month	FAIL
 html/input/week	FAIL
