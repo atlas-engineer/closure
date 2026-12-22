@@ -10063,6 +10063,53 @@ mono two</pre>")
     (check "whitespace around until-found gives the ordinary hidden state"
            (null (closure.engine:find-box root "invalid")))))
 
+(defun test-hidden-until-found-named-background ()
+  (let* ((path "/tmp/closure-engine-until-found-named.png")
+         (root (closure.engine:render-html
+                "<div id=box hidden=until-found>
+                   <div id=kid></div>
+                 </div>
+                 <div id=shown hidden=until-found>
+                   <div id=open></div>
+                 </div>"
+                :width 80 :height 80
+                :stylesheet "body{margin:0}
+                             #box{width:40px;height:40px;background:LightBlue}
+                             #kid{width:20px;height:20px;background:lightgreen}
+                             #shown{width:40px;height:20px;background:lightblue;content-visibility:visible}
+                             #open{width:20px;height:20px;background:LightGreen}"
+                :output path))
+         (box (closure.engine:find-box root "box"))
+         (shown (closure.engine:find-box root "shown")))
+    (check "until-found keeps a named-color background box"
+           (and box shown
+                (= (closure.engine:box-width box) 40d0)
+                (= (closure.engine:box-height box) 40d0)
+                (null (closure.engine:find-box root "kid"))))
+    (multiple-value-bind (r g b)
+        (png-rgb path
+                 (round (+ (closure.engine:box-x box) 8d0))
+                 (round (+ (closure.engine:box-y box) 8d0)))
+      (check "until-found paints lightblue and skips the lightgreen child"
+             (and (< (abs (- r 173)) 8)
+                  (< (abs (- g 216)) 8)
+                  (< (abs (- b 230)) 8))))
+    (multiple-value-bind (r g b)
+        (png-rgb path
+                 (round (+ (closure.engine:box-x shown) 8d0))
+                 (round (+ (closure.engine:box-y shown) 8d0)))
+      (check "author content-visibility reveals a LightGreen descendant"
+             (and (closure.engine:find-box root "open")
+                  (< (abs (- r 144)) 8)
+                  (< (abs (- g 238)) 8)
+                  (< (abs (- b 144)) 8)))))
+  (let* ((root (closure.engine:layout-html
+                "<div id=x style='contain:size;contain-intrinsic-size:5px 6px'>Lorem ipsum</div>"
+                :width 400 :height 200 :stylesheet "body{margin:0}"))
+         (box (closure.engine:find-box root "x")))
+    (check "contain:size uses contain-intrinsic-size for auto height"
+           (and box (= (closure.engine:box-height box) 6d0)))))
+
 (defun test-reversed-list ()
   (let* ((html "<ol reversed><li id='a'>A</li><li id='b'>B</li><li id='c'>C</li></ol>
                 <ol reversed start='5'><li id='d'>A</li><li id='e'>B</li></ol>
@@ -10967,6 +11014,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-dir-auto-textarea-paragraph)
   (test-hidden-attr)
   (test-hidden-until-found)
+  (test-hidden-until-found-named-background)
   (test-reversed-list)
   (test-hr-color)
   (test-image-border)

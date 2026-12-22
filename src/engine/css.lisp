@@ -180,6 +180,7 @@
           ("darkgray" 169 169 169) ("darkgrey" 169 169 169) ("dimgray" 105 105 105)
           ("whitesmoke" 245 245 245) ("gainsboro" 220 220 220) ("linen" 250 240 230)
           ("rebeccapurple" 102 51 153) ("limegreen" 50 205 50)
+          ("lightblue" 173 216 230) ("lightgreen" 144 238 144)
           ("transparent" nil nil nil))))
   (dolist (p pairs)
     (setf (gethash (car p) *named-colors*) (cdr p))))

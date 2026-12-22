@@ -1970,6 +1970,44 @@ share a positioning area across the layer but are clipped to its cells."
                       (oddp (round (/ (abs (second op)) 180d0)))))
                (computed-transform style)))))
 
+(defun overflow-clip-margin-px (box)
+  "Extra clip outset for overflow:clip. Other overflow values stay at the border box."
+  (let* ((st (box-style box))
+         (text (and st (eq (computed-overflow st) :clip)
+                    (extra-raw-text st :overflow-clip-margin))))
+    (if text
+        (or (first (raw-px-values text)) 0d0)
+        0d0)))
+
+(defun drop-shadow-spec (box)
+  "Offset and color of a zero-blur drop-shadow, or NIL."
+  (let ((text (and (box-style box) (extra-raw-text (box-style box) :filter))))
+    (when (and text (search "drop-shadow" text))
+      (let* ((tokens (css-tokenize text))
+             (start (position "drop-shadow" tokens
+                              :key (lambda (tk) (and (member (tok-kind tk) '(:function :ident))
+                                                     (tok-text tk)))
+                              :test #'string=))
+             (args (and start (nthcdr (1+ start) tokens)))
+             (nums (raw-px-values text))
+             (dx (first nums))
+             (dy (second nums))
+             (blur (third nums))
+             (color-tok (find-if (lambda (tok) (eq (tok-kind tok) :ident)) args))
+             (color (and color-tok (parse-color-tokens (list color-tok)))))
+        (when (and dx dy (or (null blur) (zerop blur)) color)
+          (list dx dy color))))))
+
+(defun paint-drop-shadow (cr box)
+  (let ((spec (drop-shadow-spec box)))
+    (when spec
+      (destructuring-bind (dx dy color) spec
+        (set-color cr (color-or color (box-style box)))
+        (rounded-rect cr (+ (box-x box) dx) (+ (box-y box) dy)
+                      (box-w box) (box-h box)
+                      (or (and (box-style box) (computed-radius (box-style box))) 0d0))
+        (cairo-fill cr)))))
+
 (defun paint-box (cr box &optional (scroll-y 0d0))
   (when (and box (or (null (box-style box))
                      (not (member (computed-visibility (box-style box))
@@ -1989,6 +2027,7 @@ share a positioning area across the layer but are clipped to its cells."
           ((table-background-box-p box) (paint-table-background-layer cr box))
           ((not (hide-empty-cell-p box))
             (paint-box-shadow cr box)
+            (paint-drop-shadow cr box)
             (let ((bg (background-style box)))
               ;; An anonymous line stretches to the available width and
               ;; shares its parent's style. The parent already paints that
@@ -2058,8 +2097,18 @@ share a positioning area across the layer but are clipped to its cells."
               (paint-replaced-html cr box)
               (when (and (box-style box)
                          (member (computed-overflow (box-style box)) '(:hidden :clip :scroll :auto)))
-                (cairo-rectangle cr (box-x box) (box-y box) (box-w box) (box-h box))
-                (cairo-clip cr))
+                (multiple-value-bind (bt br bb bl) (border4 (box-style box))
+                  (let ((margin (overflow-clip-margin-px box)))
+                    ;; The current clip edge is the border box. A specified
+                    ;; overflow-clip-margin is measured from the padding edge.
+                    (flet ((outset (border)
+                             (if (plusp margin) (- margin border) 0d0)))
+                      (cairo-rectangle cr
+                                       (- (box-x box) (outset bl))
+                                       (- (box-y box) (outset bt))
+                                       (+ (box-w box) (outset bl) (outset br))
+                                       (+ (box-h box) (outset bt) (outset bb)))
+                      (cairo-clip cr)))))
               (paint-math-sqrt cr box)
               (paint-math-fraction cr box)
               (dolist (c (box-children box))

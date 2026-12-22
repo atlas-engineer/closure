@@ -264,7 +264,7 @@ css/at-rules/supports-declaration	FAIL
 css/at-rules/supports-not	PASS
 css/at-rules/supports-selector	FAIL
 css/containment/named-container	FAIL
-css/containment/size	FAIL
+css/containment/size	PASS
 css/containment/inline-units	FAIL
 css/media/screen-not-print	PASS
 css/media/negation	PASS

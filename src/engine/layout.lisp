@@ -454,18 +454,69 @@ A replaced image does not stretch to the container the way an ordinary block doe
     (when (numberp max-v) (setf s (min s max-v)))
     s))
 
+(defun extra-raw-text (style property)
+  "Raw text of an unparsed longhand, or NIL."
+  (let ((value (and style (style-value style property))))
+    (cond ((and (consp value) (eq (car value) :raw)) (cdr value))
+          ((stringp value) value)
+          ((keywordp value) (string-downcase (symbol-name value)))
+          (t nil))))
+
+(defun contain-tokens (style)
+  (let ((text (extra-raw-text style :contain)))
+    (and text (split-ws (string-downcase text)))))
+
 (defun contain-inline-size-p (style)
   "Inline-size containment keeps a box from sizing to its contents."
-  (let* ((value (and style (style-value style :contain)))
-         (text (cond ((and (consp value) (eq (car value) :raw)) (cdr value))
-                     ((stringp value) value)
-                     ((keywordp value) (string-downcase (symbol-name value)))
-                     (t nil))))
+  (let ((tokens (contain-tokens style)))
+    (or (member "inline-size" tokens :test #'string=)
+        (member "size" tokens :test #'string=)
+        (member "strict" tokens :test #'string=))))
+
+(defun contain-size-p (style)
+  "Size containment ignores contents when computing the used size.
+Internal table boxes are not size containers."
+  (let ((tokens (contain-tokens style))
+        (display (and style (computed-display style))))
+    (and (not (member display '(:table-cell :table-row :table-row-group
+                                :table-header-group :table-footer-group
+                                :table-column :table-column-group)))
+         (or (member "size" tokens :test #'string=)
+             (member "strict" tokens :test #'string=)))))
+
+(defun intrinsic-length-px (value)
+  (cond ((numberp value) (float value 1d0))
+        ((consp value) (resolve-px value nil))
+        (t nil)))
+
+(defun raw-token-px (tok)
+  "A stored raw length keeps its number after the serializer drops the unit."
+  (or (intrinsic-length-px (parse-length-tok tok))
+      (and tok (member (tok-kind tok) '(:number :dimension)) (tok-number tok)
+           (float (tok-number tok) 1d0))))
+
+(defun raw-px-values (text)
+  "Numbers from a stored raw value. The serializer writes lengths as 20.0d0."
+  (let ((vals nil))
     (when text
-      (let ((tokens (split-ws (string-downcase text))))
-        (or (member "inline-size" tokens :test #'string=)
-            (member "size" tokens :test #'string=)
-            (member "strict" tokens :test #'string=))))))
+      (with-input-from-string (in text)
+        (loop for form = (let ((*read-eval* nil)) (read in nil nil))
+              while form
+              when (numberp form) do (push (float form 1d0) vals))))
+    (nreverse vals)))
+
+(defun contain-intrinsic-block-size (style)
+  "Block size from contain-intrinsic-size, or NIL when it does not apply."
+  (let ((height (raw-px-values (extra-raw-text style :contain-intrinsic-height)))
+        (size (raw-px-values (extra-raw-text style :contain-intrinsic-size))))
+    (cond (height (first height))
+          (size (or (second size) (first size))))))
+
+(defun size-contained-content-height (style specified-h content-h)
+  "A size-contained auto height uses the intrinsic block size, not the contents."
+  (if (and (null specified-h) (contain-size-p style))
+      (or (contain-intrinsic-block-size style) 0d0)
+      content-h))
 
 (defun legend-fit-width (legend)
   "The legend's border box, shrunk to its contents the way Chromium does."
@@ -810,6 +861,7 @@ Indented group options count only for a list select."
                                       content-h))
                        (content-h (empty-editing-host-content-height
                                    el style specified-h content-h))
+                       (content-h (size-contained-content-height style specified-h content-h))
                        (min-h (definite-length (computed-min-height style) avail-h))
                        (max-h (definite-length (computed-max-height style) avail-h)))
                   (setf content-h (clamp-size content-h (or min-h 0d0) max-h))
@@ -980,25 +1032,49 @@ Indented group options count only for a list select."
                                      (+ bt pt offset ascent)))))))))
           box)))))))))
 
+(defun column-span-all-p (box)
+  (let ((text (and (box-style box) (extra-raw-text (box-style box) :column-span))))
+    (and text (string= (string-downcase (string-trim '(#\space #\tab #\newline) text))
+                       "all"))))
+
+(defun pack-column-run (box kids n col-w gap y0)
+  "Place KIDS into columns starting at Y0. Returns the run's bottom."
+  (let* ((total (reduce #'+ kids :key #'box-h :initial-value 0d0))
+         (target (max 1d0 (/ total n)))
+         (col 0) (y y0) (max-h y0))
+    (dolist (k kids)
+      (when (and (> y y0) (> (+ (- y y0) (box-h k)) target) (< col (1- n)))
+        (incf col)
+        (setf y y0))
+      (setf (box-x k) (+ (box-x box) (* col (+ col-w gap)))
+            (box-y k) (+ (box-y box) y))
+      (incf y (box-h k))
+      (setf max-h (max max-h y)))
+    max-h))
+
 (defun pack-columns (box kids cw content-h)
   (declare (ignore content-h))
   (let* ((n (computed-column-count (box-style box)))
          (gap (computed-column-gap (box-style box)))
          (col-w (max 1d0 (/ (- cw (* gap (1- n))) n)))
-         (total (reduce #'+ kids :key #'box-h :initial-value 0d0))
-         (target (max 1d0 (/ total n)))
-         (col 0) (y 0d0) (max-h 0d0))
-    (dolist (k kids)
-      (when (and (> y 0d0) (> (+ y (box-h k)) target) (< col (1- n)))
-        (incf col)
-        (setf y 0d0))
-      (setf (box-x k) (+ (box-x box) (* col (+ col-w gap)))
-            (box-y k) (+ (box-y k) (- y (box-y k)) y))
-      ;; place relative to the column top, which is the box content top
-      (setf (box-y k) (+ (- (box-y box) (box-y box)) (box-y box) y))
-      (incf y (box-h k))
-      (setf max-h (max max-h y)))
-    (setf (box-h box) (max (box-h box) max-h))))
+         (ordered (reverse kids)))
+    (if (notany #'column-span-all-p ordered)
+        (setf (box-h box) (max (box-h box) (pack-column-run box kids n col-w gap 0d0)))
+        (let ((y 0d0) (run nil))
+          (labels ((flush ()
+                     (when run
+                       (setf y (pack-column-run box (nreverse run) n col-w gap y))
+                       (setf run nil))))
+            (dolist (k ordered)
+              (cond ((column-span-all-p k)
+                     (flush)
+                     (setf (box-x k) (box-x box)
+                           (box-y k) (+ (box-y box) y)
+                           (box-w k) cw)
+                     (incf y (box-h k)))
+                    (t (push k run))))
+            (flush))
+          (setf (box-h box) (max (box-h box) y))))))
 
 (defvar *skip-text-transform* nil)
 
@@ -3776,6 +3852,7 @@ counts down from the length or from start, and li value resets the sequence."
                   (let ((specified-h (definite-length (computed-height style) avail-h)))
                     (setf content-h (empty-editing-host-content-height
                                      el style specified-h content-h))
+                    (setf content-h (size-contained-content-height style specified-h content-h))
                     (setf (box-x box) (+ x ml)
                           (box-y box) y
                           (box-w box) bw

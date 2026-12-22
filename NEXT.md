@@ -701,7 +701,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/wpt/dom/elements/global-attributes/style-01.html`: Apply style attribute rules and descendant selectors
 - `html/wpt/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-001a.html`: Isolate dir=ltr and dir=rtl from surrounding bidi text
 - `html/wpt/editing/editing-0/contenteditable/contenteditable-overflow-height.html`: Keep an empty editing host one line tall when overflow clips
+- `html/wpt/editing/the-hidden-attribute/hidden-until-found-004.html`: Paint lightblue until-found backgrounds and keep contained sizes matched
 
 ## Next
 
-1. `html/wpt/editing/the-hidden-attribute/hidden-until-found-004.html`
+1. `html/wpt/obsolete/requirements-for-implementations/the-marquee-element-0/marquee-min-intrinsic-size.html`
