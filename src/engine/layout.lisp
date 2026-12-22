@@ -157,6 +157,11 @@ NIL when the control still paints as a replaced image or a broken-image box."
        (let ((src (dom-attr el "src")))
          (and src (plusp (length (string-trim '(#\space #\newline #\tab) src)))))))
 
+(defun select-widget-p (el)
+  "A select is a widget, so display:inline still generates an atomic box."
+  (and (dom-element-p el)
+       (string-equal (dom-element-tag el) "select")))
+
 (defun replaced-p (el)
   (and (dom-element-p el)
        (member (dom-element-tag el) '("img" "video" "canvas" "audio" "svg" "input" "iframe")
@@ -1026,8 +1031,10 @@ Indented group options count only for a list select."
       ((member disp '(:inline :ruby :ruby-base :ruby-text
                       :ruby-base-container :ruby-text-container))
        ;; An embed with a resource is replaced. Without one, width does not apply.
+       ;; A select stays an atomic widget even when display computes to inline.
        ;; Ruby displays stay inline until a rendered legend blockifies them.
-       (if (and (eq disp :inline) (embed-replaced-p el))
+       (if (and (eq disp :inline)
+                (or (embed-replaced-p el) (select-widget-p el)))
            (layout-block el x y avail-w avail-h containing :shrink t)
            (layout-inline-element el x y avail-w)))
       (t
@@ -3397,6 +3404,8 @@ character of PARAGRAPH, or LTR when none is found."
                              (emit-atomic n))))
                       ((embed-replaced-p n)
                        (emit-atomic n))
+                      ((select-widget-p n)
+                       (emit-atomic n))
                       ((and (string-equal (dom-element-tag n) "object")
                             (not (object-fallback-p n)))
                        (emit-atomic n))
@@ -3486,6 +3495,7 @@ character of PARAGRAPH, or LTR when none is found."
                                          child)
                              (emit-atomic child)))
                         ((embed-replaced-p child) (emit-atomic child))
+                        ((select-widget-p child) (emit-atomic child))
                         ((and (string-equal (dom-element-tag child) "object")
                               (not (object-fallback-p child)))
                          (emit-atomic child))

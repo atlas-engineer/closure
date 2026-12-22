@@ -5926,6 +5926,48 @@ two</xmp><p id='n' style='width:40px'><nobr id='nb'>nobr text</nobr></p>"
       (check "a list select keeps its row height when min-height is smaller"
              (and list-min list-nat (~ list-min list-nat))))))
 
+(defun test-select-display-inline ()
+  (let* ((css "body{margin:0}")
+         (inline (closure.engine:layout-html
+                  "<div id='d'><select id='s' style='display:inline'><option>A</option><option>wider label</option></select> tail</div>"
+                  :width 320 :height 80
+                  :stylesheet css))
+         (plain (closure.engine:layout-html
+                 "<div id='d'><select id='s'><option>A</option><option>wider label</option></select> tail</div>"
+                 :width 320 :height 80
+                 :stylesheet css))
+         (listed (closure.engine:layout-html
+                  "<select id='s' size='3' style='display:inline'><option>A</option><option>B</option><option>C</option></select>"
+                  :width 320 :height 120
+                  :stylesheet css))
+         (rtl (closure.engine:layout-html
+               "<div id='d' dir='rtl'><select id='s' style='display:inline'><option>A</option><option>wider label</option></select></div>"
+               :width 320 :height 80
+               :stylesheet css))
+         (closed (closure.engine:find-box inline "s"))
+         (normal (closure.engine:find-box plain "s"))
+         (row (closure.engine:find-box inline "d"))
+         (plain-row (closure.engine:find-box plain "d"))
+         (listbox (closure.engine:find-box listed "s"))
+         (rtl-box (closure.engine:find-box rtl "s")))
+    (check "a display:inline select keeps the closed widget size"
+           (and closed normal
+                (~ (closure.engine:box-width closed) (closure.engine:box-width normal))
+                (~ (closure.engine:box-height closed) (closure.engine:box-height normal))
+                (< (closure.engine:box-width closed) 200d0)))
+    (check "a display:inline select stays on one line with neighboring text"
+           (and row plain-row closed
+                (~ (closure.engine:box-height row) (closure.engine:box-height plain-row))
+                (~ (closure.engine:box-height row) (closure.engine:box-height closed) 4d0)))
+    (check "a display:inline list select stays a multi-row widget"
+           (and listbox closed
+                (> (closure.engine:box-height listbox)
+                   (+ (closure.engine:box-height closed) 8d0))))
+    (check "an rtl display:inline select still generates a widget box"
+           (and rtl-box closed
+                (~ (closure.engine:box-width rtl-box) (closure.engine:box-width closed))
+                (~ (closure.engine:box-height rtl-box) (closure.engine:box-height closed))))))
+
 (defun test-select-last-selected ()
   (let* ((root (closure.engine:layout-html
                 "<select id='s'><option selected>Red</option>
@@ -12864,6 +12906,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-select-sizing-blank-option)
   (test-select-line-height-block-size)
   (test-select-button-min-height)
+  (test-select-display-inline)
   (test-select-last-selected)
   (test-optgroup-disabled)
   (test-selectedcontent)
