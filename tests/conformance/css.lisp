@@ -479,6 +479,20 @@
   "<main><div></div></main>" "<section></section>"
   "main{overflow:clip;width:40px;height:20px} div{width:100px;height:60px;background:red}
    section{width:40px;height:20px;background:red}")
+;; Compare each mechanism to simple rectangles. Comparing content-visibility
+;; to contain:paint alone also succeeds if both fail to clip the same pixels.
+(css-reftest "css/paint/content-visibility-hidden"
+  "<main><div></div></main><aside></aside>" "<section></section><aside></aside>"
+  "main{content-visibility:hidden} main,section{width:40px;border:2px solid blue}
+   div{width:80px;height:30px;background:red} aside{width:40px;height:10px;background:green}")
+(css-reftest "css/paint/contain-padding-edge"
+  "<main><div></div></main>" "<section></section>"
+  "main{contain:layout paint style} main,section{width:40px;height:20px;border:2px solid blue}
+   div{width:100px;height:60px;background:red} section{background:red}")
+(css-reftest "css/paint/content-visibility-auto"
+  "<main><div></div></main>" "<section></section>"
+  "main{content-visibility:auto;width:40px;height:20px} div{width:100px;height:60px;background:red}
+   section{width:40px;height:20px;background:red}")
 (css-reftest "css/paint/visible-child"
   "<main><div></div></main>" "<div></div>"
   "main{visibility:hidden;background:blue;padding-bottom:20px} div{visibility:visible;width:40px;height:20px;background:red}")

@@ -393,6 +393,9 @@ css/images/conic-gradient	PASS
 css/images/image-set	FAIL
 css/images/object-fit-none	FAIL
 css/paint/overflow-clip	PASS
+css/paint/content-visibility-hidden	FAIL
+css/paint/contain-padding-edge	FAIL
+css/paint/content-visibility-auto	FAIL
 css/paint/visible-child	FAIL
 css/paint/group-opacity	PASS
 css/paint/stacking-context	FAIL
