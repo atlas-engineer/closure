@@ -637,10 +637,29 @@ block stays with that fieldset."
               (used-border-width (computed-br st) (computed-brs st)))
            0d0))))
 
+(defun legend-used-margin-left (legend content-w used-w)
+  "Used margin-left for a legend inside the fieldset content box.
+Auto margins absorb the leftover inline space after the used width and
+any specified opposite margin. Two auto margins split that space."
+  (let* ((st (box-style legend))
+         (ml (and st (computed-ml st)))
+         (mr (and st (computed-mr st)))
+         (ml-auto (eq ml :auto))
+         (mr-auto (eq mr :auto))
+         (mlv (if (or (null st) ml-auto) 0d0 (px ml content-w)))
+         (mrv (if (or (null st) mr-auto) 0d0 (px mr content-w)))
+         (free (max 0d0 (- content-w used-w
+                           (if ml-auto 0d0 mlv)
+                           (if mr-auto 0d0 mrv)))))
+    (cond ((and ml-auto mr-auto) (/ free 2d0))
+          (ml-auto free)
+          (t mlv))))
+
 (defun place-fieldset-legend (box)
   "Sit the legend on the fieldset's top border, then pad before the rest.
 When the top border is thicker than the legend, the legend is centered on
 that border. A relative legend keeps its inset after that placement.
+Auto inline margins place the legend in the fieldset content box.
 In-flow content keeps the margins it had below the legend, so a negative
 top margin can still overlap the legend."
   (let ((legend (find-if (lambda (k) (string= (or (box-tag k) "") "legend"))
@@ -665,16 +684,18 @@ top margin can still overlap the legend."
                            (eq (computed-width (box-style legend)) :auto)))
                (used-w (if shrink fit (box-w legend)))
                (align (and (box-style legend) (computed-text-align (box-style legend))))
-               (ml (if (box-style legend)
-                       (let ((v (computed-ml (box-style legend))))
-                         (if (eq v :auto) 0d0 (px v content-w)))
-                       0d0))
-               (dx (cond
-                     ((eq align :right)
-                      (max 0d0 (- content-w used-w)))
-                     ((eq align :center)
-                      (max 0d0 (/ (- content-w used-w) 2d0)))
-                     (t 0d0))))
+               (lst (box-style legend))
+               (ml-auto (and lst (eq (computed-ml lst) :auto)))
+               (mr-auto (and lst (eq (computed-mr lst) :auto)))
+               (ml (legend-used-margin-left legend content-w used-w))
+               (dx (if (or ml-auto mr-auto)
+                       0d0
+                       (cond
+                         ((eq align :right)
+                          (max 0d0 (- content-w used-w)))
+                         ((eq align :center)
+                          (max 0d0 (/ (- content-w used-w) 2d0)))
+                         (t 0d0)))))
           (when (and shrink (< fit (box-w legend)))
             (setf (box-w legend) fit)
             (labels ((pin (b)
@@ -3511,6 +3532,8 @@ counts down from the length or from start, and li value resets the sequence."
     b))
 
 (defun layout-absolute (el containing cx cy cw ch &optional static-y)
+  "Place an absolute or fixed box. Insets resolve against the containing
+block's padding edge, not its border box."
   (declare (ignore cx cy cw ch))
   (let* ((style (dom-element-style el))
          (fixed (eq (computed-position style) :fixed))
@@ -3522,52 +3545,56 @@ counts down from the length or from start, and li value resets the sequence."
                ((and fieldset (not fixed)
                      (absolute-containing-block-style-p (box-style fieldset)))
                 fieldset)
-               (t containing)))
-         (cbx (if cb (box-x cb) 0d0))
-         (cby (if cb (box-y cb) 0d0))
-         (cbw (if cb (box-w cb) *viewport-width*))
-         (cbh (if cb (box-h cb) *viewport-height*))
-         (left (definite-length (computed-left style) cbw))
-         (right (definite-length (computed-right style) cbw))
-         (top (definite-length (computed-top style) cbh))
-         (bottom (definite-length (computed-bottom style) cbh))
-         (width (computed-width style)))
-    (when (and fixed
-               (not (and cb (box-style cb)
-                         (fixed-containing-block-style-p (box-style cb))))
-               (not (and fieldset
-                         (fixed-containing-block-style-p (box-style fieldset)))))
-      (setf cbx 0d0 cby 0d0 cbw *viewport-width* cbh *viewport-height*))
-    (let ((avail (cond
-                   ((and left right (eq width :auto)) (max 0d0 (- cbw left right)))
-                   (left cbw)
-                   (t cbw))))
-      (let ((b (layout-block el
-                             (+ cbx (or left 0d0))
-                             (if top (+ cby top) (or static-y cby))
-                             avail cbh containing)))
-        (when (and b (string= (dom-element-tag el) "dialog"))
-          (let ((ink (line-items-width b))
-                (old-x (box-x b)))
-            (multiple-value-bind (bt br bb bl) (border4 style)
-              (declare (ignore bt bb))
-              (multiple-value-bind (pt pr pb pl) (pad4 style cbw)
-                (declare (ignore pt pb))
-                (setf (box-w b) (+ ink pl pr bl br)
-                      (box-x b) (+ cbx (max 0d0 (/ (- cbw (box-w b)) 2d0))))
-                ;; The block was laid out at the static x. The centered box
-                ;; has to carry its text with it.
-                (dolist (k (box-children b))
-                  (translate-box k (- (box-x b) old-x) 0d0))
-                (when top (setf (box-y b) (+ cby top))))))
-          (return-from layout-absolute b))
-        (when (and b left) (setf (box-x b) (+ cbx left)))
-        (when (and b right (null left))
-          (setf (box-x b) (- (+ cbx cbw right) (box-w b))))
-        (when (and b top) (setf (box-y b) (+ cby top)))
-        (when (and b bottom (null top))
-          (setf (box-y b) (- (+ cby cbh bottom) (box-h b))))
-        b))))
+               (t containing))))
+    (multiple-value-bind (cbt cbr cbb cbl)
+        (if (and cb (box-style cb))
+            (border4 (box-style cb))
+            (values 0d0 0d0 0d0 0d0))
+      (let* ((cbx (if cb (+ (box-x cb) cbl) 0d0))
+             (cby (if cb (+ (box-y cb) cbt) 0d0))
+             (cbw (if cb (max 0d0 (- (box-w cb) cbl cbr)) *viewport-width*))
+             (cbh (if cb (max 0d0 (- (box-h cb) cbt cbb)) *viewport-height*))
+             (left (definite-length (computed-left style) cbw))
+             (right (definite-length (computed-right style) cbw))
+             (top (definite-length (computed-top style) cbh))
+             (bottom (definite-length (computed-bottom style) cbh))
+             (width (computed-width style)))
+        (when (and fixed
+                   (not (and cb (box-style cb)
+                             (fixed-containing-block-style-p (box-style cb))))
+                   (not (and fieldset
+                             (fixed-containing-block-style-p (box-style fieldset)))))
+          (setf cbx 0d0 cby 0d0 cbw *viewport-width* cbh *viewport-height*))
+        (let ((avail (cond
+                       ((and left right (eq width :auto)) (max 0d0 (- cbw left right)))
+                       (left cbw)
+                       (t cbw))))
+          (let ((b (layout-block el
+                                 (+ cbx (or left 0d0))
+                                 (if top (+ cby top) (or static-y cby))
+                                 avail cbh containing)))
+            (when (and b (string= (dom-element-tag el) "dialog"))
+              (let ((ink (line-items-width b))
+                    (old-x (box-x b)))
+                (multiple-value-bind (bt br bb bl) (border4 style)
+                  (declare (ignore bt bb))
+                  (multiple-value-bind (pt pr pb pl) (pad4 style cbw)
+                    (declare (ignore pt pb))
+                    (setf (box-w b) (+ ink pl pr bl br)
+                          (box-x b) (+ cbx (max 0d0 (/ (- cbw (box-w b)) 2d0))))
+                    ;; The block was laid out at the static x. The centered box
+                    ;; has to carry its text with it.
+                    (dolist (k (box-children b))
+                      (translate-box k (- (box-x b) old-x) 0d0))
+                    (when top (setf (box-y b) (+ cby top))))))
+              (return-from layout-absolute b))
+            (when (and b left) (setf (box-x b) (+ cbx left)))
+            (when (and b right (null left))
+              (setf (box-x b) (- (+ cbx cbw) right (box-w b))))
+            (when (and b top) (setf (box-y b) (+ cby top)))
+            (when (and b bottom (null top))
+              (setf (box-y b) (- (+ cby cbh bottom) (box-h b))))
+            b))))))
 
 (defun flex-items (el)
   (let ((items nil))

@@ -318,7 +318,7 @@ css/flow/negative-margin-collapse	PASS
 css/flow/flow-root-encloses-float	PASS
 css/flow/float-avoidance	FAIL
 css/position/absolute-insets	FAIL
-css/position/absolute-padding-box	FAIL
+css/position/absolute-padding-box	PASS
 css/position/fixed-viewport	FAIL
 css/position/transformed-containing-block	FAIL
 css/logical/sizes	FAIL

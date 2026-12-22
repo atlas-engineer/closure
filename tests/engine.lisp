@@ -7137,6 +7137,44 @@ two</xmp><p id='n' style='width:40px'><nobr id='nb'>nobr text</nobr></p>"
       (check "the relatively shifted legend paints over its border gap"
              (and (< r 20) (> g 240) (< b 20))))))
 
+(defun test-legend-auto-margins ()
+  (let* ((html "<fieldset id='f' style='margin:0;border:4px solid black;padding:0 10px 0 20px;width:200px'>
+                  <legend id='a' style='margin:0;margin-left:auto;padding:0;width:40px;height:16px'></legend>
+                </fieldset>
+                <fieldset id='g' style='margin:0;border:4px solid black;padding:0 10px 0 20px;width:200px'>
+                  <legend id='b' style='margin:0 auto;padding:0;width:40px;height:16px'></legend>
+                </fieldset>
+                <fieldset id='h' style='margin:0;border:4px solid black;padding:0 10px 0 20px;width:200px'>
+                  <legend id='c' style='margin:0 auto 0 12px;padding:0;width:40px;height:16px'></legend>
+                </fieldset>
+                <fieldset id='i' style='margin:0;border:4px solid black;padding:0 10px 0 20px;width:200px'>
+                  <legend id='d' style='margin:0;margin-left:auto;margin-right:10%;padding:0;height:16px'>
+                    <span style='display:block;width:30px;height:16px'></span>
+                  </legend>
+                </fieldset>")
+         (root (closure.engine:layout-html html :width 400 :height 200
+                                          :stylesheet "body{margin:0}"))
+         (field (closure.engine:find-box root "f"))
+         (right (closure.engine:find-box root "a"))
+         (center (closure.engine:find-box root "b"))
+         (start (closure.engine:find-box root "c"))
+         (fit-field (closure.engine:find-box root "i"))
+         (fit (closure.engine:find-box root "d"))
+         (content-x (and field (+ (closure.engine:box-x field) 4d0 20d0))))
+    (check "legend auto-margin boxes" (and field right center start fit-field fit content-x))
+    (check "margin-left:auto puts a specified-width legend at the content end"
+           (and right (~ (closure.engine:box-x right) (+ content-x 160d0))))
+    (check "two auto margins center a specified-width legend in the content box"
+           (and center (~ (closure.engine:box-x center) (+ content-x 80d0))))
+    (check "margin-right:auto keeps a specified left margin"
+           (and start (~ (closure.engine:box-x start) (+ content-x 12d0))))
+    (check "a shrink-to-fit legend uses its fit width when margin-left is auto"
+           (and fit fit-field
+                (~ (closure.engine:box-width fit) 30d0)
+                (~ (closure.engine:box-x fit)
+                   (+ (closure.engine:box-x fit-field) 4d0 20d0
+                      (- 200d0 30d0 20d0)))))))
+
 (defun test-fieldset-border-radius-alpha ()
   (let* ((html "<fieldset id='f' style='margin:0;padding:0;width:80px;height:40px;border:6px solid rgba(255,0,0,0.9);border-radius:12px;background:#008000'>
                   <legend id='l' style='margin:0;padding:0;width:24px;height:30px'></legend>
@@ -12178,6 +12216,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-legend-out-of-flow)
   (test-fieldset-border-gap-margin)
   (test-fieldset-border-gap-relative)
+  (test-legend-auto-margins)
   (test-fieldset-border-radius-alpha)
   (test-all-initial-fieldset)
   (test-fieldset-containing-block)
