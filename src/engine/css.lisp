@@ -2257,12 +2257,17 @@ with no failing candidate. Barred controls and ordinary elements match neither."
           (dolist (pair (expand-declaration :direction raw))
             (push (list (car pair) (cdr pair) decl '(0 0 0 0)) found))))
       ;; dir=auto and bdi isolate their contents. An author unicode-bidi wins.
+      ;; pre and textarea resolve dir=auto separately in each paragraph.
       (when (and (not pseudo)
                  (or (equal dir "auto")
                      (string-equal (dom-element-tag element) "bdi")))
-        (let ((decl (make-css-decl :property :unicode-bidi :raw "isolate"
-                                   :origin :author :order 0)))
-          (dolist (pair (expand-declaration :unicode-bidi "isolate"))
+        (let* ((plain (and (equal dir "auto")
+                           (member (dom-element-tag element) '("pre" "textarea")
+                                   :test #'string-equal)))
+               (raw (if plain "plaintext" "isolate"))
+               (decl (make-css-decl :property :unicode-bidi :raw raw
+                                    :origin :author :order 0)))
+          (dolist (pair (expand-declaration :unicode-bidi raw))
             (push (list (car pair) (cdr pair) decl '(0 0 0 0)) found)))))
     ;; An author can override hidden with display, or until-found with
     ;; content-visibility. The enumerated keyword must match without trimming.

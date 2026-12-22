@@ -696,7 +696,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/wpt/dom/directionality/bdi-element-invalid-dir.html`: Keep an RTL text run inside its line when the painted advance exceeds the cursor step.
 - `html/wpt/dom/elements/global-attributes/dir_auto-N-EN.html`: Default dir=auto to LTR when no strong character is found
 - `html/wpt/dom/elements/global-attributes/dir_auto-isolate.html`: Isolate dir=auto so surrounding text can reorder
+- `html/wpt/dom/elements/global-attributes/dir_auto-pre-N-between-Rs.html`: Resolve pre dir=auto direction separately in each paragraph
 
 ## Next
 
-1. `html/wpt/dom/elements/global-attributes/dir_auto-pre-N-between-Rs.html`
+1. `html/wpt/dom/elements/global-attributes/dir_auto-textarea-N-between-Rs.html`

@@ -1758,7 +1758,7 @@ Each pair shares a column, with the superscript above the subscript."
 (defun bidi-isolate-element-p (element)
   (and (dom-element-p element)
        (member (computed-unicode-bidi (dom-element-style element))
-               '(:isolate :isolate-override))))
+               '(:isolate :isolate-override :plaintext))))
 
 (defun bidi-isolate-chain (element)
   "Isolate ancestors of ELEMENT, outer first."
@@ -1932,6 +1932,51 @@ Each pair shares a column, with the superscript above the subscript."
 
 (defun bidi-paragraph-level (style)
   (if (eq (computed-direction style) :rtl) 1 0))
+
+(defun bidi-strong-level (ch)
+  "0 for a strong LTR character, 1 for a strong RTL character, otherwise NIL."
+  (case (sb-unicode:bidi-class ch)
+    (:l 0)
+    ((:r :al) 1)))
+
+(defun bidi-box-first-strong (box)
+  (when (and (eq (box-kind box) :text) (stringp (box-text box)))
+    (loop for ch across (box-text box)
+          thereis (bidi-strong-level ch))))
+
+(defun bidi-nested-isolate-p (box style)
+  "True when BOX sits inside an isolate nested in the plaintext container STYLE."
+  (let* ((chain (bidi-box-chain box))
+         (tail (member-if (lambda (el) (eq (dom-element-style el) style)) chain)))
+    (and tail (cdr tail))))
+
+(defun bidi-boxes-first-strong (boxes style)
+  (loop for box in boxes
+        for level = (unless (bidi-nested-isolate-p box style)
+                      (bidi-box-first-strong box))
+        when level return level))
+
+(defun bidi-items-first-strong-level (items)
+  "Paragraph level from the first strong character, skipping nested isolates."
+  (or (loop for item in items
+            thereis (and (eq (car item) :box)
+                         (bidi-box-first-strong (cdr item))))
+      0))
+
+(defun plaintext-line-levels (lines paras style)
+  "Base level of each plaintext paragraph, shared by that paragraph's wrapped lines."
+  (let ((levels (make-hash-table)))
+    (loop for line in lines
+          for para in paras
+          do (unless (nth-value 1 (gethash para levels))
+               (setf (gethash para levels)
+                     (or (loop for other in lines
+                               for other-para in paras
+                               for level = (and (= other-para para)
+                                                (bidi-boxes-first-strong other style))
+                               when level return level)
+                         0))))
+    (mapcar (lambda (para) (gethash para levels 0)) paras)))
 
 (defun bidi-piece-box (box text level)
   (let* ((st (box-style box))
@@ -2112,12 +2157,22 @@ Each pair shares a column, with the superscript above the subscript."
             (push box out))))
     (nreverse out)))
 
-(defun reorder-inline-line (boxes style)
+(defun reorder-inline-line (boxes style &optional base-level)
   "Reorder one line by the Unicode bidi algorithm, isolating dir/bdi boxes."
-  (labels ((direction-level (chain)
+  (labels ((level-style (chain)
              (if chain
-                 (bidi-paragraph-level (dom-element-style (car (last chain))))
-                 (bidi-paragraph-level style)))
+                 (dom-element-style (car (last chain)))
+                 style))
+           (direction-level (chain items)
+             (let ((st (level-style chain)))
+               (cond
+                 ((and (integerp base-level)
+                       (eq st style)
+                       (eq (computed-unicode-bidi st) :plaintext))
+                  base-level)
+                 ((eq (computed-unicode-bidi st) :plaintext)
+                  (bidi-items-first-strong-level items))
+                 (t (bidi-paragraph-level st)))))
            (take (rest chain)
              (let ((items nil))
                (loop while rest
@@ -2135,7 +2190,8 @@ Each pair shares a column, with the superscript above the subscript."
                                  (take rest (append chain (list next)))
                                (push (list :isolate inner) items)
                                (setf rest more))))))
-               (values (reorder-bidi-items (nreverse items) (direction-level chain))
+               (setf items (nreverse items))
+               (values (reorder-bidi-items items (direction-level chain items))
                        rest))))
     (take boxes nil)))
 
@@ -2148,6 +2204,8 @@ Each pair shares a column, with the superscript above the subscript."
         (white (computed-white-space style))
         (lines nil)
         (next-starts nil)
+        (line-paras nil)
+        (paragraph 0)
         (current nil)
         (current-w 0d0)
         (previous nil)
@@ -2161,6 +2219,7 @@ Each pair shares a column, with the superscript above the subscript."
                                     0d0)))))
     (labels (             (break-line (&optional clear)
                (push (nreverse current) lines)
+               (push paragraph line-paras)
                (incf line-y lh)
                (when (and (member clear '(:left :right :both))
                           (< line-y float-span)
@@ -2445,7 +2504,9 @@ Each pair shares a column, with the superscript above the subscript."
                               (feed-words line st element)
                               (when (plusp (length line))
                             (emit-word (expand-tabs line st) st element)))
-                          (when more (break-line)))))
+                          (when more
+                            (break-line)
+                            (incf paragraph)))))
              (feed-inline (nodes st element)
                "Lay out inline descendants, keeping each element's own font."
                (dolist (n nodes)
@@ -2594,19 +2655,23 @@ Each pair shares a column, with the superscript above the subscript."
       (feed-inline nodes style nil)
       (when current (break-line))
       (setf lines (nreverse lines)
-            next-starts (nreverse next-starts))
+            next-starts (nreverse next-starts)
+            line-paras (nreverse line-paras))
       (when lines
         (let* ((line-boxes nil)
                (yy y)
                (parent-asc (font-ascent font family weight fstyle))
                (parent-desc (font-descent font family weight fstyle))
-               (strut-asc (+ parent-asc (leading-above lh (+ parent-asc parent-desc)))))
+               (strut-asc (+ parent-asc (leading-above lh (+ parent-asc parent-desc))))
+               (plain-levels (when (eq (computed-unicode-bidi style) :plaintext)
+                               (plaintext-line-levels lines line-paras style))))
           ;; Reorder before placement so the last line stays the same object
           ;; and justify can leave it packed at the start.
-          (setf lines (mapcar (lambda (line)
-                                (merge-bidi-text-runs
-                                 (reorder-inline-line (trim-line-edges line style) style)))
-                              lines))
+          (setf lines (loop for line in lines
+                            for level in (or plain-levels (make-list (length lines)))
+                            collect (merge-bidi-text-runs
+                                     (reorder-inline-line (trim-line-edges line style)
+                                                          style level))))
           (let ((line-i 0))
           (dolist (line lines)
             (when (> line-i 0)

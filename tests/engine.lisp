@@ -9818,6 +9818,86 @@ mono two</pre>")
                   (< (position #\e rtl) (position bet rtl))
                   (< (position bet rtl) (position #\5 rtl)))))))
 
+(defun test-dir-auto-pre-paragraph ()
+  (labels ((line-pieces (pre)
+             (let ((lines nil))
+               (labels ((collect (node)
+                          (when node
+                            (if (eq (closure.engine::box-kind node) :line)
+                                (push node lines)
+                                (dolist (child (closure.engine::box-children node))
+                                  (collect child))))))
+                 (collect pre))
+               (mapcar (lambda (line)
+                         (let ((parts nil))
+                           (labels ((walk (node)
+                                      (when node
+                                        (when (and (eq (closure.engine::box-kind node) :text)
+                                                   (plusp (length (or (closure.engine::box-text node) ""))))
+                                          (push (list (closure.engine:box-x node)
+                                                      (closure.engine::box-text node)
+                                                      (or (closure.engine::box-bidi-level node) 0))
+                                                parts))
+                                        (dolist (child (closure.engine::box-children node))
+                                          (walk child)))))
+                             (walk line))
+                           (sort parts #'< :key #'car)))
+                       (nreverse lines))))
+           (line-with (lines text)
+             (find-if (lambda (pieces)
+                        (find text pieces :key #'cadr :test #'string=))
+                      lines))
+           (piece-level (pieces text)
+             (third (find text pieces :key #'cadr :test #'string=))))
+    (let* ((html "<pre id='auto' dir='auto' style='margin:0;text-align:left'>
+&#x05D0;
+...!
+&#x05D0;
+</pre>
+                  <pre id='fixed' dir='rtl' style='margin:0;text-align:left'>
+&#x05D0;
+...!
+&#x05D0;
+</pre>
+                  <pre id='later' dir='auto' style='margin:0;text-align:left'>abc
+&#x05D1;&#x05D2;!
+...!
+</pre>")
+           (root (closure.engine:layout-html html :width 400
+                                            :stylesheet "body,pre{margin:0}"))
+           (auto (closure.engine:find-box root "auto"))
+           (fixed (closure.engine:find-box root "fixed"))
+           (later (closure.engine:find-box root "later"))
+           (auto-lines (and auto (line-pieces auto)))
+           (fixed-lines (and fixed (line-pieces fixed)))
+           (later-lines (and later (line-pieces later)))
+           (auto-neutral (line-with auto-lines "...!"))
+           (fixed-neutral (line-with fixed-lines "...!"))
+           (later-neutral (line-with later-lines "...!"))
+           (later-latin (line-with later-lines "abc"))
+           (later-rtl (find-if (lambda (pieces)
+                                 (find-if (lambda (piece)
+                                            (find (code-char #x05d1) (cadr piece)))
+                                          pieces))
+                               later-lines)))
+      (check "dir=auto pre boxes" (and auto fixed later auto-neutral fixed-neutral
+                                      later-neutral later-latin later-rtl))
+      (check "pre dir=auto uses plaintext and takes direction from the first strong letter"
+             (and (eq (closure.engine::computed-unicode-bidi (closure.engine::box-style auto))
+                      :plaintext)
+                  (eq (closure.engine::computed-direction (closure.engine::box-style auto))
+                      :rtl)))
+      (check "a neutral paragraph between rtl lines stays ltr under dir=auto"
+             (evenp (piece-level auto-neutral "...!")))
+      (check "the same neutral line is rtl when the pre itself is rtl"
+             (oddp (piece-level fixed-neutral "...!")))
+      (check "a later rtl paragraph keeps its own direction when the pre is ltr"
+             (and (eq (closure.engine::computed-direction (closure.engine::box-style later))
+                      :ltr)
+                  (evenp (piece-level later-latin "abc"))
+                  (evenp (piece-level later-neutral "...!"))
+                  (every (lambda (piece) (oddp (third piece))) later-rtl))))))
+
 (defun test-hidden-attr ()
   (let* ((html "<p id='a' hidden>secret</p><p id='b'>shown</p><span id='d' hidden>xxxx</span><span id='e'>y</span><p id='c' hidden style='display:block'>forced</p><p id='u' hidden='until-found'>later</p>")
          (root (closure.engine:layout-html html :width 200
@@ -10648,6 +10728,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-bdi-direction)
   (test-dir-auto-neutral)
   (test-dir-auto-isolate)
+  (test-dir-auto-pre-paragraph)
   (test-hidden-attr)
   (test-hidden-until-found)
   (test-reversed-list)
