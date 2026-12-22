@@ -1260,7 +1260,7 @@ It does not apply when borders are collapsed."
       (cairo-fill cr))))
 
 (defun paint-file-input (cr box)
-  "The Choose File button and the empty-file label."
+  "The file button and the empty selection label. multiple uses the plural forms."
   (let ((el (box-element box)))
     (when (and el (string= (box-tag box) "input")
                (string-equal (or (dom-attr el "type") "") "file")
@@ -1272,12 +1272,14 @@ It does not apply when borders are collapsed."
              (fst (computed-font-style st))
              (asc (font-ascent fs fam wt fst))
              (desc (font-descent fs fam wt fst))
+             (multiple (dom-attr el "multiple"))
              (button-w 87d0)
              (baseline (+ (box-y box)
                           (/ (max 0d0 (- (box-h box) (+ asc desc))) 2d0)
                           asc))
-             (chosen (dom-attr el "value"))
-             (label (if (and chosen (plusp (length chosen))) chosen "No file chosen")))
+             ;; The value content attribute cannot name a selected file.
+             (button (if multiple "Choose Files" "Choose File"))
+             (label (if multiple "No files chosen" "No file chosen")))
         (let ((x (float (round (box-x box)) 1d0))
               (y (float (round (box-y box)) 1d0))
               (bh (float (round (box-h box)) 1d0)))
@@ -1296,7 +1298,7 @@ It does not apply when borders are collapsed."
         (select-cairo-font cr (cairo-family fam) (cairo-slant fst) (cairo-weight wt) fs)
         (set-color cr (color-bytes 0 0 0))
         (cairo-move-to cr (+ (box-x box) 6d0) baseline)
-        (cairo-show-text cr "Choose File")
+        (cairo-show-text cr button)
         (cairo-move-to cr (+ (box-x box) button-w 6d0) baseline)
         (cairo-show-text cr label)))))
 

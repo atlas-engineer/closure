@@ -671,7 +671,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/input/week`: Keep a valid week string and treat an invalid week as empty
 - `html/input/time`: Sanitize time input values to valid HTML time strings
 - `html/input/datetime-local`: Keep a valid datetime-local string and treat an invalid value as empty
+- `html/input/file`: Ignore file input values and pluralize labels when multiple is set
 
 ## Next
 
-1. `html/input/file`
+1. `html/input/range-step`

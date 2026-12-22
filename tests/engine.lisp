@@ -5677,6 +5677,35 @@ two</xmp><p id='n' style='width:40px'><nobr id='nb'>nobr text</nobr></p>"
       (check "the rest of the file input stays empty"
              (and (> r 250) (> g 250) (> b 250))))))
 
+(defun test-file-input-filename-and-multiple ()
+  (flet ((png-bytes (html path)
+           (closure.engine:render-html html
+            :width 280 :height 30
+            :stylesheet "body{margin:0}"
+            :output path)
+           (with-open-file (in path :element-type '(unsigned-byte 8))
+             (let ((bytes (make-array (file-length in) :element-type '(unsigned-byte 8))))
+               (read-sequence bytes in)
+               bytes))))
+    (let ((plain (png-bytes "<input type='file' style='display:block'>"
+                            "/tmp/closure-engine-file-plain.png"))
+          (valued (png-bytes "<input type='file' value='C:\\fakepath\\photo.png' style='display:block'>"
+                             "/tmp/closure-engine-file-valued.png"))
+          (multi (png-bytes "<input type='file' multiple style='display:block'>"
+                            "/tmp/closure-engine-file-multi.png"))
+          (multi-valued (png-bytes "<input type='file' multiple value='a.txt' style='display:block'>"
+                                   "/tmp/closure-engine-file-multi-valued.png"))
+          (upper (png-bytes "<input type='FILE' MULTIPLE style='display:block'>"
+                            "/tmp/closure-engine-file-upper.png")))
+      (check "a file input ignores a path in the value attribute"
+             (equalp plain valued))
+      (check "multiple changes the file input labels"
+             (not (equalp plain multi)))
+      (check "multiple still ignores the value attribute"
+             (equalp multi multi-valued))
+      (check "FILE and MULTIPLE match the lowercase file control"
+             (equalp multi upper)))))
+
 (defun test-range-color-paint ()
   (let ((path "/tmp/closure-engine-range.png"))
     (closure.engine:render-html
@@ -9840,6 +9869,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-disclosure-marker)
   (test-ordered-marker)
   (test-file-input-paint)
+  (test-file-input-filename-and-multiple)
   (test-range-color-paint)
   (test-gauge-paint)
   (test-text-input-border)

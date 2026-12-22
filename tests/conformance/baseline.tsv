@@ -147,7 +147,7 @@ html/input/password	PASS
 html/input/button	PASS
 html/input/checkbox	PASS
 html/input/radio	PASS
-html/input/file	FAIL
+html/input/file	PASS
 html/input/range	PASS
 html/input/range-step	FAIL
 html/input/color	FAIL
