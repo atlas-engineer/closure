@@ -10816,6 +10816,43 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
            (equal (page-base "<base href=''><base href='later/'>")
                   "file:///docs/page.html"))))
 
+(defun test-contenteditable-overflow-height ()
+  (flet ((box-h (html id)
+           (let* ((root (closure.engine:layout-html
+                         html :width 400 :height 200
+                         :stylesheet "body{margin:0}"))
+                  (box (closure.engine:find-box root id)))
+             (and box (closure.engine:box-height box)))))
+    (check "an empty overflow:clip editing host keeps one line of height"
+           (~ (box-h "<div id=x contenteditable style='overflow:clip;line-height:20px'></div>"
+                     "x")
+              20d0))
+    (check "an empty overflow:auto plaintext-only host keeps one line of height"
+           (~ (box-h "<div id=x contenteditable=plaintext-only style='overflow:auto;line-height:18px'></div>"
+                     "x")
+              18d0))
+    (check "an empty overflow hidden block that is not editable stays collapsed"
+           (~ (box-h "<div id=x style='overflow:hidden;line-height:20px'></div>" "x")
+              0d0))
+    (check "contenteditable=false does not give an empty overflow host a line"
+           (~ (box-h "<div id=x contenteditable=false style='overflow:hidden;line-height:20px'></div>"
+                     "x")
+              0d0))
+    (check "a specified height still wins on an empty overflow editing host"
+           (~ (box-h "<div id=x contenteditable style='overflow:hidden;height:7px;line-height:20px'></div>"
+                     "x")
+              7d0))
+    (check "an empty overflow visible editing host keeps one line of height"
+           (~ (box-h "<div id=x contenteditable style='line-height:20px'></div>" "x")
+              20d0))
+    (check "an inner empty block inside an editing host stays collapsed"
+           (~ (box-h "<div contenteditable>Foo<div id=x></div>Bar</div>" "x")
+              0d0))
+    (check "an empty grid editing host keeps one line of height"
+           (~ (box-h "<div id=x contenteditable style='display:grid;line-height:20px'></div>"
+                     "x")
+              20d0))))
+
 (defun run-tests ()
   (format t "~&Closure engine tests~%")
   (test-javascript)
@@ -10856,6 +10893,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-color-input-value)
   (test-required-state)
   (test-read-only-state)
+  (test-contenteditable-overflow-height)
   (test-fieldset-disabled-legend)
   (test-template-inert)
   (test-slot-fallback-and-default)

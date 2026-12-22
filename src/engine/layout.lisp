@@ -601,6 +601,18 @@ Indented group options count only for a list select."
                      :intrude-right intrude-right
                      :intrude-span intrude-span)))))
 
+(defun editing-host-p (el)
+  "True when EL itself starts a contenteditable or plaintext-only editing host."
+  (member (contenteditable-state el) '(:true :plaintext-only)))
+
+(defun empty-editing-host-content-height (el style specified-h content-h)
+  "Empty editing hosts keep one line of used height, including when overflow clips."
+  (if (and (null specified-h)
+           (<= content-h 0d0)
+           (editing-host-p el))
+      (used-line-height style)
+      content-h))
+
 (defun layout-block (el x y avail-w avail-h containing &key shrink
                                                  intrude-left intrude-right intrude-span)
   (let* ((style (dom-element-style el))
@@ -796,6 +808,8 @@ Indented group options count only for a list select."
                                            (numberp ratio) (> ratio 0d0) (> cw 0d0))
                                       (max content-h (/ cw ratio))
                                       content-h))
+                       (content-h (empty-editing-host-content-height
+                                   el style specified-h content-h))
                        (min-h (definite-length (computed-min-height style) avail-h))
                        (max-h (definite-length (computed-max-height style) avail-h)))
                   (setf content-h (clamp-size content-h (or min-h 0d0) max-h))
@@ -3759,14 +3773,15 @@ counts down from the length or from start, and li value resets the sequence."
                         (setf content-h (max content-h
                                              (- (+ (box-y child) (box-h child))
                                                 (+ y bt pt)))))))
-                  (setf (box-x box) (+ x ml)
-                        (box-y box) y
-                        (box-w box) bw
-                        (box-h box) (+ (if (definite-length (computed-height style) avail-h)
-                                           (definite-length (computed-height style) avail-h)
-                                           content-h)
-                                       bt bb pt pb)
-                        (box-children box) (nreverse kids))
+                  (let ((specified-h (definite-length (computed-height style) avail-h)))
+                    (setf content-h (empty-editing-host-content-height
+                                     el style specified-h content-h))
+                    (setf (box-x box) (+ x ml)
+                          (box-y box) y
+                          (box-w box) bw
+                          (box-h box) (+ (if specified-h specified-h content-h)
+                                         bt bb pt pb)
+                          (box-children box) (nreverse kids)))
                   (let* ((content-w cw)
                          (content-h (max 0d0 (- (box-h box) bt bb pt pb)))
                          (vertical (eq (computed-writing-mode style) :vertical-rl))

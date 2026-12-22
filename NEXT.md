@@ -700,7 +700,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/wpt/dom/elements/global-attributes/dir_auto-textarea-N-between-Rs.html`: Paint textarea dir=auto paragraphs with independent bidi direction
 - `html/wpt/dom/elements/global-attributes/style-01.html`: Apply style attribute rules and descendant selectors
 - `html/wpt/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-001a.html`: Isolate dir=ltr and dir=rtl from surrounding bidi text
+- `html/wpt/editing/editing-0/contenteditable/contenteditable-overflow-height.html`: Keep an empty editing host one line tall when overflow clips
 
 ## Next
 
-1. `html/wpt/editing/editing-0/contenteditable/contenteditable-overflow-height.html`
+1. `html/wpt/editing/the-hidden-attribute/hidden-until-found-004.html`
