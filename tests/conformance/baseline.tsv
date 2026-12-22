@@ -127,7 +127,7 @@ html/input/unknown-type	PASS
 html/input/text	PASS
 html/input/search	PASS
 html/input/tel	PASS
-html/input/url	FAIL
+html/input/url	PASS
 html/input/email	FAIL
 html/input/submit	PASS
 html/input/reset	PASS

@@ -662,7 +662,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/tr`: Paint table row backgrounds per cell while preserving cell overrides and border spacing
 - `html/input/search`: Strip carriage returns and line feeds from search input values
 - `html/input/tel`: Strip carriage returns and newlines from telephone input values
+- `html/input/url`: Strip line breaks and trim surrounding ASCII whitespace from URL input values
 
 ## Next
 
-1. `html/input/url`
+1. `html/input/email`
