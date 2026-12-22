@@ -674,7 +674,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/input/file`: Ignore file input values and pluralize labels when multiple is set
 - `html/input/range-step`: Snap range input values to the nearest step before painting.
 - `html/input/color`: Sanitize color input values to a simple hex color
+- `html/input/state-required`: Match :required on supported form controls
 
 ## Next
 
-1. `html/input/state-required`
+1. `html/input/state-read-only`

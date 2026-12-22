@@ -151,7 +151,7 @@ html/input/file	PASS
 html/input/range	PASS
 html/input/range-step	PASS
 html/input/color	PASS
-html/input/state-required	FAIL
+html/input/state-required	PASS
 html/input/state-disabled	PASS
 html/input/state-read-only	FAIL
 html/input/state-checked	PASS
@@ -230,7 +230,7 @@ css/selectors/language-inheritance	FAIL
 css/selectors/direction	FAIL
 css/selectors/any-link	PASS
 css/selectors/checked	FAIL
-css/selectors/required	FAIL
+css/selectors/required	PASS
 css/selectors/placeholder-shown	FAIL
 css/selectors/out-of-range	FAIL
 css/syntax/recover-declaration	PASS

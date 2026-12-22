@@ -1408,6 +1408,21 @@
        (or (dom-attr el "disabled")
            (fieldset-disables-p el))))
 
+(defun input-supports-required-p (el)
+  "The required attribute applies to every input type except these."
+  (let ((type (string-downcase (or (dom-attr el "type") "text"))))
+    (not (member type '("hidden" "button" "submit" "reset" "image" "range" "color")
+                 :test #'string=))))
+
+(defun control-required-p (el)
+  "HTML :required: a required input, select, or textarea whose type supports it."
+  (and (dom-attr el "required")
+       (let ((tag (dom-element-tag el)))
+         (cond
+           ((string-equal tag "input") (input-supports-required-p el))
+           ((member tag '("select" "textarea") :test #'string-equal) t)
+           (t nil)))))
+
 (defun pseudo-class-match (ps el)
   (let ((name (car ps))
         (arg (cdr ps)))
@@ -1453,6 +1468,7 @@
        (and (form-control-tag-p el)
             (not (control-disabled-p el))))
       ((equal name "checked") (or (dom-attr el "checked") (dom-attr el "selected")))
+      ((equal name "required") (control-required-p el))
       ((equal name "lang")
        (let ((want (string-downcase (or arg ""))))
          (loop for n = el then (dom-node-parent n)

@@ -1668,6 +1668,35 @@
       (check "uppercase hex paints the same as lowercase"
              (equalp lower cased)))))
 
+(defun test-required-state ()
+  (flet ((next-height (markup)
+           (let* ((html (format nil "~a<div id=x></div>" markup))
+                  (root (closure.engine:layout-html
+                         html :width 400
+                         :stylesheet "body{margin:0}div{height:9px}:required + div{height:39px}")))
+             (closure.engine:box-height (closure.engine:find-box root "x")))))
+    (check "a required select matches :required"
+           (~ (next-height "<select required></select>") 39d0))
+    (check "a required textarea matches :required"
+           (~ (next-height "<textarea required></textarea>") 39d0))
+    (check "required='false' is still the boolean required state"
+           (~ (next-height "<input required='false'>") 39d0))
+    (check "a required checkbox matches :required"
+           (~ (next-height "<input type=checkbox required>") 39d0))
+    (check "a disabled required field still matches :required"
+           (~ (next-height "<input required disabled>") 39d0))
+    (check "an unknown input type is a text field and can be required"
+           (~ (next-height "<input type=foo required>") 39d0))
+    (check "hidden, submit, range, and color ignore the required attribute"
+           (and (~ (next-height "<input type=hidden required>") 9d0)
+                (~ (next-height "<input type=submit required>") 9d0)
+                (~ (next-height "<input type=range required>") 9d0)
+                (~ (next-height "<input type=color required>") 9d0)))
+    (check "a required attribute on a non-control does not match :required"
+           (~ (next-height "<div required></div>") 9d0))
+    (check "an optional select does not match :required"
+           (~ (next-height "<select></select>") 9d0))))
+
 (defun test-inline-image-baseline ()
   (let ((png "/tmp/closure-inline-img.png"))
     (write-solid-png png 8 8 0.8d0 0.1d0 0.1d0)
@@ -9782,6 +9811,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-time-input-value)
   (test-datetime-local-input-value)
   (test-color-input-value)
+  (test-required-state)
   (test-external-css)
   (test-link-rel-whitespace)
   (test-link-media)
