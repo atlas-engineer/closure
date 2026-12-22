@@ -503,6 +503,34 @@
     (:border-color '(:border-top-color :border-right-color :border-bottom-color :border-left-color))
     (:border-image '(:border-image-source :border-image-slice :border-image-width
                      :border-image-outset :border-image-repeat))
+    ;; CSS Cascade: all resets every property except direction and unicode-bidi.
+    (:all '(:display :position :float :clear :width :height :aspect-ratio
+            :min-width :max-width :min-height :max-height
+            :margin-top :margin-right :margin-bottom :margin-left
+            :padding-top :padding-right :padding-bottom :padding-left
+            :border-top-width :border-right-width :border-bottom-width :border-left-width
+            :border-top-style :border-right-style :border-bottom-style :border-left-style
+            :border-top-color :border-right-color :border-bottom-color :border-left-color
+            :border-radius :border-collapse :border-spacing :caption-side :empty-cells
+            :table-layout :box-sizing
+            :outline-width :outline-style :outline-color :outline-offset :box-shadow
+            :color :background-color :background-image :background-repeat
+            :background-position :background-size :background-clip :background-origin
+            :object-fit :object-position
+            :font-size :font-weight :font-style :font-family :line-height
+            :text-align :text-indent :letter-spacing :word-spacing :text-transform
+            :text-decoration :text-decoration-color :text-underline-offset
+            :text-decoration-thickness :text-decoration-style :text-shadow
+            :white-space :tab-size :text-overflow :overflow-wrap :word-break
+            :vertical-align :opacity :visibility :overflow :z-index
+            :flex-direction :flex-wrap :flex-grow :flex-shrink :flex-basis
+            :justify-content :align-items :align-content :align-self :order
+            :justify-items :justify-self :writing-mode :row-gap :column-gap
+            :grid-template-columns :grid-template-rows :grid-auto-flow
+            :grid-column :grid-row
+            :top :right :bottom :left :transform :content :quotes :column-count
+            :list-style-type :list-style-position :list-style-image
+            :animation-name :animation-duration :animation-iteration-count))
     (t nil)))
 
 (defun expand-grid (tokens)
@@ -3197,6 +3225,19 @@ LI maps both sets plus none. Other values are ignored."
     (:list-style-position (computed-list-style-position style))
     (:align-self (cons (computed-align-self style) (computed-align-self-safe style)))
     (:justify-self (cons (computed-justify-self style) (computed-justify-self-safe style)))
+    (:clear (computed-clear style))
+    (:min-width (computed-min-width style))
+    (:max-width (computed-max-width style))
+    (:min-height (computed-min-height style))
+    (:max-height (computed-max-height style))
+    (:overflow (computed-overflow style))
+    (:visibility (computed-visibility style))
+    (:opacity (computed-opacity style))
+    (:box-sizing (computed-box-sizing style))
+    (:font-size (computed-font-size style))
+    (:font-weight (computed-font-weight style))
+    (:font-style (computed-font-style style))
+    (:font-family (computed-font-family style))
     (t nil)))
 
 (defun first-letter-rule-p (element rules)

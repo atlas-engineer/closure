@@ -717,7 +717,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/wpt/rendering/non-replaced-elements/tables/table-width-s.html`: Treat a zero table width attribute as auto
 - `html/wpt/rendering/non-replaced-elements/the-br-element/br-clear-presentational-hints.html`: Clear following blocks after br clear and clamp flex max-width
 - `html/wpt/rendering/non-replaced-elements/the-fieldset-and-legend-elements/absolute-fixed-in-legend.html`: Paint legend abspos and fixed boxes over fieldset content
+- `html/wpt/rendering/non-replaced-elements/the-fieldset-and-legend-elements/empty-scrollable.html`: Reset cascaded styles with CSS all so empty scrollable fieldsets match blocks
 
 ## Next
 
-1. `html/wpt/rendering/non-replaced-elements/the-fieldset-and-legend-elements/empty-scrollable.html`
+1. `html/wpt/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-border-gap-negative-margin.html`

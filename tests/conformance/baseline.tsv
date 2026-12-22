@@ -251,7 +251,7 @@ css/cascade/shorthand-longhand-order	PASS
 css/cascade/explicit-inherit	PASS
 css/cascade/unset	PASS
 css/cascade/initial-shorthand	PASS
-css/cascade/all-reset	FAIL
+css/cascade/all-reset	PASS
 css/cascade/revert-ua	FAIL
 css/cascade/layer-order	FAIL
 css/cascade/important-layer-order	FAIL

@@ -7088,6 +7088,35 @@ two</xmp><p id='n' style='width:40px'><nobr id='nb'>nobr text</nobr></p>"
         (check "the fixed legend box paints over the contained fieldset content"
                (and (< r 20) (> g 240) (< b 20)))))))
 
+(defun test-all-initial-fieldset ()
+  (let* ((root (closure.engine:layout-html
+                "<fieldset id='plain'><legend>Legend</legend>Field</fieldset>
+                 <fieldset id='reset' style='all:initial;display:block;overflow:auto;width:64px;height:28px'></fieldset>
+                 <div id='peer' style='all:initial;display:block;overflow:auto;width:64px;height:28px'></div>
+                 <fieldset id='kept' style='width:48px;all:initial;display:block;width:72px;height:16px'></fieldset>"
+                :width 240 :height 160
+                :stylesheet "body{margin:0}"))
+         (plain (closure.engine:find-box root "plain"))
+         (reset (closure.engine:find-box root "reset"))
+         (peer (closure.engine:find-box root "peer"))
+         (kept (closure.engine:find-box root "kept")))
+    (check "a fieldset keeps its user-agent margin and border"
+           (and plain
+                (> (closure.engine:box-x plain) 0d0)
+                (> (closure.engine:box-height plain) 20d0)))
+    (check "all:initial drops fieldset margin, border, and padding"
+           (and reset peer
+                (~ (closure.engine:box-x reset) 0d0)
+                (~ (closure.engine:box-width reset) 64d0)
+                (~ (closure.engine:box-height reset) 28d0)
+                (~ (closure.engine:box-x reset) (closure.engine:box-x peer))
+                (~ (closure.engine:box-width reset) (closure.engine:box-width peer))
+                (~ (closure.engine:box-height reset) (closure.engine:box-height peer))))
+    (check "a width after all:initial still sizes the fieldset"
+           (and kept
+                (~ (closure.engine:box-width kept) 72d0)
+                (~ (closure.engine:box-height kept) 16d0)))))
+
 (defun test-margin-unit ()
   (let* ((root (closure.engine:layout-html
                 "<h2 id='h'>Heading</h2>"
@@ -11921,6 +11950,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-fieldset-border)
   (test-fieldset-details)
   (test-legend-out-of-flow)
+  (test-all-initial-fieldset)
   (test-margin-unit)
   (test-smaller-headings)
   (test-br-and-center)
