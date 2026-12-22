@@ -1084,7 +1084,10 @@ the HTML align attribute."
                              kids)
                     (pack-columns box kids cw content-h))
                   (setf (box-children box) (nreverse kids))
-                  (when (eq (computed-display style) :list-item)
+                  (when (and (eq (computed-display style) :list-item)
+                             ;; A fieldset keeps its own frame. display:list-item
+                             ;; does not generate a marker for it.
+                             (not (string= (dom-element-tag el) "fieldset")))
                     (let ((marker (list-item-marker el style)))
                       (setf (box-marker box) marker)
                       (when (and (eq (computed-list-style-position style) :inside)

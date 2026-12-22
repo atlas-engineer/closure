@@ -7279,6 +7279,27 @@ two</xmp><p id='n' style='width:40px'><nobr id='nb'>nobr text</nobr></p>"
           (check "a legend-less fieldset groove matches a div"
                  (and (= fr dr) (= fg dg) (= fb db))))))))
 
+(defun test-fieldset-list-item ()
+  (let* ((root (closure.engine:layout-html
+                "<fieldset id='plain'><div id='a'>Field</div></fieldset>
+                 <fieldset id='item' style='display:list-item;list-style-type:square;list-style-position:inside'><div id='b'>Field</div></fieldset>
+                 <div id='li' style='display:list-item'>Item</div>"
+                :width 400 :height 200
+                :stylesheet "body{margin:0}fieldset{margin:0 40px}"))
+         (plain (closure.engine:find-box root "plain"))
+         (item (closure.engine:find-box root "item"))
+         (a (closure.engine:find-box root "a"))
+         (b (closure.engine:find-box root "b"))
+         (li (closure.engine:find-box root "li")))
+    (check "a fieldset with display list-item has no marker"
+           (and item (null (closure.engine::box-marker item))))
+    (check "an inside list style does not indent fieldset content"
+           (and a b plain item
+                (~ (closure.engine:box-x a) (closure.engine:box-x b))
+                (~ (closure.engine:box-x plain) (closure.engine:box-x item))))
+    (check "a div with display list-item still has a marker"
+           (and li (eq (closure.engine::box-marker li) :disc)))))
+
 (defun test-margin-unit ()
   (let* ((root (closure.engine:layout-html
                 "<h2 id='h'>Heading</h2>"
@@ -12118,6 +12139,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-all-initial-fieldset)
   (test-fieldset-containing-block)
   (test-fieldset-content-rtl)
+  (test-fieldset-list-item)
   (test-margin-unit)
   (test-smaller-headings)
   (test-br-and-center)
