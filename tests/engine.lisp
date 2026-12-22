@@ -1697,6 +1697,42 @@
     (check "an optional select does not match :required"
            (~ (next-height "<select></select>") 9d0))))
 
+(defun test-read-only-state ()
+  (flet ((next-height (markup)
+           (let* ((html (format nil "~a<div id=x></div>" markup))
+                  (root (closure.engine:layout-html
+                         html :width 400
+                         :stylesheet "body{margin:0}div{height:9px}:read-only + div{height:39px}")))
+             (closure.engine:box-height (closure.engine:find-box root "x")))))
+    (check "a textarea with readonly matches :read-only"
+           (~ (next-height "<textarea readonly></textarea>") 39d0))
+    (check "a mutable textarea does not match :read-only"
+           (~ (next-height "<textarea></textarea>") 9d0))
+    (check "readonly='false' is still the boolean readonly state"
+           (~ (next-height "<input readonly='false'>") 39d0))
+    (check "a disabled text field matches :read-only"
+           (~ (next-height "<input disabled>") 39d0))
+    (check "checkbox, range, and submit stay :read-only because readonly does not apply"
+           (and (~ (next-height "<input type=checkbox>") 39d0)
+                (~ (next-height "<input type=range>") 39d0)
+                (~ (next-height "<input type=submit>") 39d0)))
+    (check "number and email fields without readonly do not match :read-only"
+           (and (~ (next-height "<input type=number>") 9d0)
+                (~ (next-height "<input type=email>") 9d0)))
+    (check "an unknown input type is a text field and is read-write unless readonly"
+           (and (~ (next-height "<input type=foo>") 9d0)
+                (~ (next-height "<input type=foo readonly>") 39d0)))
+    (check "a fieldset disables a nested text field for :read-only"
+           (~ (next-height "<fieldset disabled><input>") 39d0))
+    (check "a text field in the first legend of a disabled fieldset stays read-write"
+           (~ (next-height "<fieldset disabled><legend><input>") 9d0))
+    (check "a plain div matches :read-only"
+           (~ (next-height "<div></div>") 39d0))
+    (check "a contenteditable host does not match :read-only"
+           (~ (next-height "<div contenteditable></div>") 9d0))
+    (check "contenteditable=false on a child of an editing host matches :read-only"
+           (~ (next-height "<div contenteditable><span contenteditable=false></span>") 39d0))))
+
 (defun test-inline-image-baseline ()
   (let ((png "/tmp/closure-inline-img.png"))
     (write-solid-png png 8 8 0.8d0 0.1d0 0.1d0)
@@ -9812,6 +9848,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-datetime-local-input-value)
   (test-color-input-value)
   (test-required-state)
+  (test-read-only-state)
   (test-external-css)
   (test-link-rel-whitespace)
   (test-link-media)

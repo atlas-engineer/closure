@@ -1423,6 +1423,45 @@
            ((member tag '("select" "textarea") :test #'string-equal) t)
            (t nil)))))
 
+(defun input-supports-readonly-p (el)
+  "The readonly attribute applies to text-like inputs. Unknown types are text."
+  (let ((type (string-downcase (or (dom-attr el "type") "text"))))
+    (not (member type '("hidden" "range" "color" "checkbox" "radio"
+                        "file" "submit" "image" "reset" "button")
+                 :test #'string=))))
+
+(defun contenteditable-state (el)
+  "True, plaintext-only, false, or inherit for the contenteditable attribute."
+  (let ((raw (dom-attr el "contenteditable")))
+    (cond
+      ((null raw) :inherit)
+      ((or (string= raw "") (string-equal raw "true")) :true)
+      ((string-equal raw "plaintext-only") :plaintext-only)
+      ((string-equal raw "false") :false)
+      (t :inherit))))
+
+(defun element-editable-p (el)
+  "An editing host, or a descendant that inherits editing, is editable."
+  (loop for node = el then (dom-node-parent node)
+        while (dom-element-p node)
+        do (case (contenteditable-state node)
+             ((:true :plaintext-only) (return t))
+             (:false (return nil)))
+        finally (return nil)))
+
+(defun element-read-write-p (el)
+  "HTML :read-write: mutable text controls, and editable hosts that are not inputs."
+  (let ((tag (dom-element-tag el)))
+    (cond
+      ((string-equal tag "input")
+       (and (input-supports-readonly-p el)
+            (not (dom-attr el "readonly"))
+            (not (control-disabled-p el))))
+      ((string-equal tag "textarea")
+       (and (not (dom-attr el "readonly"))
+            (not (control-disabled-p el))))
+      (t (element-editable-p el)))))
+
 (defun pseudo-class-match (ps el)
   (let ((name (car ps))
         (arg (cdr ps)))
@@ -1469,6 +1508,8 @@
             (not (control-disabled-p el))))
       ((equal name "checked") (or (dom-attr el "checked") (dom-attr el "selected")))
       ((equal name "required") (control-required-p el))
+      ((equal name "read-write") (element-read-write-p el))
+      ((equal name "read-only") (not (element-read-write-p el)))
       ((equal name "lang")
        (let ((want (string-downcase (or arg ""))))
          (loop for n = el then (dom-node-parent n)

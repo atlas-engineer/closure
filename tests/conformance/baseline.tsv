@@ -153,7 +153,7 @@ html/input/range-step	PASS
 html/input/color	PASS
 html/input/state-required	PASS
 html/input/state-disabled	PASS
-html/input/state-read-only	FAIL
+html/input/state-read-only	PASS
 html/input/state-checked	PASS
 html/input/state-placeholder-shown	FAIL
 html/input/state-out-of-range	FAIL

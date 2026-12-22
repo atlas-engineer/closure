@@ -675,7 +675,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/input/range-step`: Snap range input values to the nearest step before painting.
 - `html/input/color`: Sanitize color input values to a simple hex color
 - `html/input/state-required`: Match :required on supported form controls
+- `html/input/state-read-only`: Match :read-only on immutable form controls and other non-editable elements
 
 ## Next
 
-1. `html/input/state-read-only`
+1. `html/input/state-placeholder-shown`
