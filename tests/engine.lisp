@@ -10039,6 +10039,36 @@ mono two</pre>")
     (check "an author vertical-align wins on an image button"
            (and va top (~ (closure.engine:box-y va) (closure.engine:box-y top) 1d0)))))
 
+(defun test-input-image-align-right ()
+  (let* ((root (closure.engine:layout-html
+                "<input id='right' type='image' align='right'>
+                 <input id='plain' type='image'>
+                 <input id='text' type='text' align='right'>
+                 <input id='own' type='image' align='right' style='float:none'>"
+                :width 200 :height 80
+                :stylesheet "body{margin:0}"))
+         (right (closure.engine:find-box root "right"))
+         (plain (closure.engine:find-box root "plain"))
+         (text (closure.engine:find-box root "text"))
+         (own (closure.engine:find-box root "own")))
+    (check "missing image button align boxes" (and right plain text own))
+    (check "a missing image button keeps the broken-image size"
+           (and plain
+                (~ (closure.engine:box-width plain) 16d0 1d0)
+                (~ (closure.engine:box-height plain) 16d0 1d0)))
+    (check "align=right floats a missing image button to the right"
+           (and right plain
+                (eq (closure.engine::computed-float (closure.engine::box-style right)) :right)
+                (> (closure.engine:box-x right) 150d0)
+                (< (closure.engine:box-x plain) 20d0)))
+    (check "align=right does not float a text field"
+           (and text
+                (eq (closure.engine::computed-float (closure.engine::box-style text)) :none)
+                (< (closure.engine:box-x text) 20d0)))
+    (check "an author float wins over image-button align=right"
+           (and own
+                (eq (closure.engine::computed-float (closure.engine::box-style own)) :none)))))
+
 (defun test-replaced-align ()
   (let* ((png (fixture-url "square.png"))
          (root (closure.engine:layout-html
@@ -12702,6 +12732,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-row-group-valign)
   (test-row-group-align)
   (test-input-image-align)
+  (test-input-image-align-right)
   (test-replaced-align)
   (test-iframe-margin)
   (test-frame-margin)
