@@ -17,10 +17,15 @@
   (attrs nil)
   style
   before-style
-  after-style)
+  after-style
+  shadow-root)
 
 (defstruct (dom-text (:include dom-node))
   (text ""))
+
+(defstruct (dom-shadow-root (:include dom-node))
+  host
+  (mode :open))
 
 (defun whitespace-char-p (c)
   (and (characterp c)
@@ -1710,6 +1715,7 @@ When nothing is selected, a single-select uses the first option that is not disa
     (enforce-details-groups doc)
     (enforce-radio-groups doc)
     (update-document-selectedcontent doc)
+    (realize-declarative-shadow-roots doc)
     doc))
 
 (defun document-title-text (doc)
@@ -1740,6 +1746,129 @@ When nothing is selected, a single-select uses the first option that is not disa
   "A template holds inert contents that are not part of the document tree."
   (and (dom-element-p node)
        (string-equal (dom-element-tag node) "template")))
+
+(defun shadow-root-mode (template)
+  "Declarative shadow roots accept only open and closed, ASCII case-insensitively."
+  (let ((mode (and (template-element-p template) (dom-attr template "shadowrootmode"))))
+    (when mode
+      (cond ((string-equal mode "open") :open)
+            ((string-equal mode "closed") :closed)
+            (t nil)))))
+
+(defun valid-shadow-host-name-p (tag)
+  "Elements that may host a shadow root, including custom element names."
+  (let ((name (string-downcase (or tag ""))))
+    (or (member name '("article" "aside" "blockquote" "body" "div" "footer"
+                       "h1" "h2" "h3" "h4" "h5" "h6" "header" "main"
+                       "nav" "p" "section" "span")
+                :test #'string=)
+        (and (>= (length name) 2)
+             (alpha-char-p (char name 0))
+             (find #\- name)))))
+
+(defun maybe-attach-declarative-shadow (host)
+  "Turn the first eligible template child into HOST's shadow tree."
+  (when (and (dom-element-p host)
+             (null (dom-element-shadow-root host))
+             (valid-shadow-host-name-p (dom-element-tag host)))
+    (let ((template (find-if (lambda (child)
+                               (and (template-element-p child)
+                                    (shadow-root-mode child)))
+                             (dom-node-children host))))
+      (when template
+        (let ((root (make-dom-shadow-root :parent host
+                                          :host host
+                                          :mode (shadow-root-mode template))))
+          (setf (dom-element-shadow-root host) root
+                (dom-node-children root) (dom-node-children template))
+          (dolist (child (dom-node-children root))
+            (setf (dom-node-parent child) root))
+          (setf (dom-node-children template) nil
+                (dom-node-children host)
+                (remove template (dom-node-children host))
+                (dom-node-parent template) nil)
+          root)))))
+
+(defun realize-declarative-shadow-roots (node)
+  "Attach declarative shadow roots in tree order after a document parse."
+  (when node
+    (dolist (child (copy-list (dom-node-children node)))
+      (realize-declarative-shadow-roots child))
+    (when (dom-element-p node)
+      (maybe-attach-declarative-shadow node)
+      (when (dom-element-shadow-root node)
+        (realize-declarative-shadow-roots (dom-element-shadow-root node))))))
+
+(defun containing-shadow-root (node)
+  "The shadow root NODE lives in, or NIL in a light tree."
+  (loop for current = (dom-node-parent node) then (dom-node-parent current)
+        while current
+        when (dom-shadow-root-p current)
+          return current))
+
+(defun composed-parent-element (node)
+  "The element NODE inherits style from, crossing a shadow root to its host."
+  (let ((parent (dom-node-parent node)))
+    (cond ((dom-shadow-root-p parent) (dom-shadow-root-host parent))
+          ((dom-element-p parent) parent)
+          (t nil))))
+
+(defun slot-attribute-name (slot)
+  (or (dom-attr slot "name") ""))
+
+(defun node-slot-name (node)
+  "The slot a node is assigned to. Text uses the default slot."
+  (cond ((dom-text-p node) "")
+        ((dom-element-p node) (or (dom-attr node "slot") ""))
+        (t nil)))
+
+(defun first-shadow-slot (root name)
+  "The first slot named NAME in ROOT, in tree order."
+  (labels ((walk (node)
+             (dolist (child (dom-node-children node))
+               (when (dom-element-p child)
+                 (when (and (string-equal (dom-element-tag child) "slot")
+                            (string= (slot-attribute-name child) name))
+                   (return-from first-shadow-slot child))
+                 (walk child)))))
+    (walk root)
+    nil))
+
+(defun slot-assigned-nodes (slot)
+  "Light-tree nodes assigned to SLOT. NIL when SLOT is not in a shadow tree
+or is not the first slot of its name. An empty assignment is also NIL."
+  (let ((root (containing-shadow-root slot)))
+    (when root
+      (let* ((host (dom-shadow-root-host root))
+             (name (slot-attribute-name slot)))
+        (when (eq slot (first-shadow-slot root name))
+          (loop for child in (dom-node-children host)
+                when (equal (node-slot-name child) name)
+                  collect child))))))
+
+(defun rendered-children (element)
+  "Children that participate in the flattened tree used for rendering."
+  (cond
+    ((and (dom-element-p element) (dom-element-shadow-root element))
+     (dom-node-children (dom-element-shadow-root element)))
+    ((and (dom-element-p element)
+          (string-equal (dom-element-tag element) "slot")
+          (containing-shadow-root element))
+     (or (slot-assigned-nodes element)
+         (dom-node-children element)))
+    (t (dom-node-children element))))
+
+(defun map-elements-including-shadow (node fn)
+  "Visit elements in NODE, including those inside attached shadow trees."
+  (labels ((walk (n)
+             (dolist (child (dom-node-children n))
+               (when (dom-element-p child)
+                 (funcall fn child)
+                 (unless (template-element-p child)
+                   (walk child))
+                 (when (dom-element-shadow-root child)
+                   (walk (dom-element-shadow-root child)))))))
+    (walk node)))
 
 (defun find-element (node tag)
   (labels ((walk (n)

@@ -691,7 +691,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/meter`: Hide meter fallback so the ranged gauge value paints alone.
 - `html/fieldset/disabled`: Keep first-legend controls enabled in a disabled fieldset.
 - `html/template`: Keep template contents inert so their styles and scripts stay unused.
+- `html/slot/assignment`: Assign named slot content from a declarative shadow root
 
 ## Next
 
-1. `html/slot/assignment`
+1. `html/marquee`

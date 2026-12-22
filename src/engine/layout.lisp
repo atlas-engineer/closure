@@ -70,7 +70,7 @@ is 19.92, and Chromium lays that out as 19.90625."
            (not (dom-attr element "open")))
       (let ((summary (details-summary element)))
         (when summary (list summary)))
-      (dom-node-children element)))
+      (rendered-children element)))
 
 (defun hidden-until-found-p (element)
   "The HTML until-found state, unless revealed by the author's stylesheet."

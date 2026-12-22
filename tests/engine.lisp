@@ -1793,6 +1793,34 @@
     (check "an id that lives only in a template is not found"
            (null (closure.engine::find-element-by-id doc "inside")))))
 
+(defun test-slot-fallback-and-default ()
+  (flet ((painted (html)
+           (let ((root (closure.engine:layout-html html :width 400 :height 80
+                                                   :stylesheet "body{margin:0}"))
+                 (text nil))
+             (labels ((walk (box)
+                        (when box
+                          (when (eq (closure.engine::box-kind box) :text)
+                            (push (or (closure.engine::box-text box) "") text))
+                          (dolist (child (closure.engine::box-children box))
+                            (walk child)))))
+               (walk root))
+             (format nil "~{~A~^ ~}" (nreverse text)))))
+    (let ((closed (painted "<div><template shadowrootmode=closed><slot name=x>missing</slot></template><span>loose</span></div>")))
+      (check "a closed shadow root paints an unassigned slot's fallback"
+             (search "missing" closed))
+      (check "unassigned light content stays out of a closed shadow tree"
+             (not (search "loose" closed))))
+    (let ((named (painted "<div><template shadowrootmode=open><slot name=a>first</slot><slot name=a>second</slot></template><span slot=a>taken</span></div>")))
+      (check "only the first slot of a name receives the assignment"
+             (and (search "taken" named) (search "second" named)
+                  (not (search "first" named)))))
+    (let ((plain (painted "<div><template shadowrootmode=open>[<slot>empty</slot>]</template>hello<span slot=z>no</span></div>")))
+      (check "the default slot paints unnamed text"
+             (and (search "hello" plain) (not (search "empty" plain))))
+      (check "a named child is not assigned to the default slot"
+             (not (search "no" plain))))))
+
 (defun test-placeholder-shown-state ()
   (flet ((next-height (markup)
            (let* ((html (format nil "~a<div id=x></div>" markup))
@@ -10422,6 +10450,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-read-only-state)
   (test-fieldset-disabled-legend)
   (test-template-inert)
+  (test-slot-fallback-and-default)
   (test-placeholder-shown-state)
   (test-out-of-range-state)
   (test-invalid-state)

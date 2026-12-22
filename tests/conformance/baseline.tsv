@@ -184,7 +184,7 @@ html/script/data-block	PASS
 html/noscript	PASS
 html/template	PASS
 html/slot	PASS
-html/slot/assignment	FAIL
+html/slot/assignment	PASS
 html/frameset	PASS
 html/frame	PASS
 html/marquee	FAIL
