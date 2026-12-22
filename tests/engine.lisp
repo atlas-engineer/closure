@@ -7049,6 +7049,45 @@ two</xmp><p id='n' style='width:40px'><nobr id='nb'>nobr text</nobr></p>"
       (check "the legend shrinks to its text"
              (and legend (< (closure.engine:box-width legend) 80d0))))))
 
+(defun test-legend-out-of-flow ()
+  (let* ((html "<fieldset id='f' style='position:relative;margin:0;border:none;padding:0'>
+                  <legend style='padding:0'>
+                    <span id='a' style='display:block;position:absolute;left:0;width:40px;height:12px;background:#0f0'></span>
+                  </legend>
+                  <div style='width:40px;height:12px;background:#f00'></div>
+                </fieldset>
+                <fieldset id='g' style='contain:paint;margin:20px 0 0 24px;border:none;padding:0'>
+                  <legend style='padding:0'>
+                    <span id='b' style='display:block;position:fixed;left:0;width:40px;height:12px;background:#0f0'></span>
+                  </legend>
+                  <div style='width:40px;height:12px;background:#f00'></div>
+                </fieldset>")
+         (path "/tmp/closure-engine-legend-out-of-flow.png")
+         (root (closure.engine:render-html html :width 120 :height 60
+                                          :stylesheet "body{margin:0}"
+                                          :output path))
+         (field (closure.engine:find-box root "f"))
+         (contained (closure.engine:find-box root "g"))
+         (abs (closure.engine:find-box root "a"))
+         (fixed (closure.engine:find-box root "b")))
+    (check "an absolute box in a legend uses the positioned fieldset"
+           (and field abs
+                (~ (closure.engine:box-x abs) (closure.engine:box-x field))))
+    (check "a fixed box in a paint-contained legend uses the fieldset, not the viewport"
+           (and contained fixed
+                (~ (closure.engine:box-x contained) 24d0)
+                (~ (closure.engine:box-x fixed) (closure.engine:box-x contained))))
+    (multiple-value-bind (r g b) (png-rgb path 4 4)
+      (check "the absolute legend box paints over the fieldset content"
+             (and (< r 20) (> g 240) (< b 20))))
+    (when contained
+      (multiple-value-bind (r g b)
+          (png-rgb path
+                   (round (+ (closure.engine:box-x contained) 4d0))
+                   (round (+ (closure.engine:box-y contained) 4d0)))
+        (check "the fixed legend box paints over the contained fieldset content"
+               (and (< r 20) (> g 240) (< b 20)))))))
+
 (defun test-margin-unit ()
   (let* ((root (closure.engine:layout-html
                 "<h2 id='h'>Heading</h2>"
@@ -11881,6 +11920,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-open-details)
   (test-fieldset-border)
   (test-fieldset-details)
+  (test-legend-out-of-flow)
   (test-margin-unit)
   (test-smaller-headings)
   (test-br-and-center)

@@ -408,12 +408,18 @@ A replaced image does not stretch to the container the way an ordinary block doe
               (setf (box-w box) (+ (or cw 0d0) extra-w)
                     (box-h box) (+ (or ch 0d0) extra-h)))))))))
 
+(defvar *layout-boxes* (make-hash-table :test #'eq)
+  "Element to principal box for the layout in progress.")
+
 (defun make-element-box (el kind style)
-  (make-box :kind kind
-            :element el
-            :style style
-            :id (and (dom-element-p el) (dom-element-id el))
-            :tag (and (dom-element-p el) (dom-element-tag el))))
+  (let ((box (make-box :kind kind
+                       :element el
+                       :style style
+                       :id (and (dom-element-p el) (dom-element-id el))
+                       :tag (and (dom-element-p el) (dom-element-tag el)))))
+    (when (dom-element-p el)
+      (setf (gethash el *layout-boxes*) box))
+    box))
 
 (defun solve-width (style avail)
   "Return (values border-box-width margin-left margin-right content-width)."
@@ -484,6 +490,47 @@ Internal table boxes are not size containers."
          (or (member "size" tokens :test #'string=)
              (member "strict" tokens :test #'string=)))))
 
+(defun contain-layout-p (style)
+  "Layout containment, including the paint and strict shorthands."
+  (let ((tokens (contain-tokens style)))
+    (or (member "layout" tokens :test #'string=)
+        (member "paint" tokens :test #'string=)
+        (member "strict" tokens :test #'string=)
+        (member "content" tokens :test #'string=))))
+
+(defun contain-paint-p (style)
+  "Paint containment clips overflow and captures fixed boxes."
+  (let ((tokens (contain-tokens style)))
+    (or (member "paint" tokens :test #'string=)
+        (member "strict" tokens :test #'string=)
+        (member "content" tokens :test #'string=))))
+
+(defun transform-containing-block-p (style)
+  (and style (computed-transform style)))
+
+(defun fixed-containing-block-style-p (style)
+  "A transform or paint containment makes STYLE the containing block for fixed boxes."
+  (or (transform-containing-block-p style)
+      (contain-paint-p style)))
+
+(defun absolute-containing-block-style-p (style)
+  "STYLE establishes the containing block for absolute boxes."
+  (or (and style (member (computed-position style) '(:relative :absolute :fixed :sticky)))
+      (transform-containing-block-p style)
+      (contain-layout-p style)))
+
+(defun legend-fieldset-box (el)
+  "Fieldset box when EL is inside that fieldset's legend."
+  (let ((legend nil))
+    (loop for node = (and (dom-element-p el) (dom-node-parent el))
+            then (dom-node-parent node)
+          while (dom-element-p node)
+          do (cond
+               ((string-equal (dom-element-tag node) "legend")
+                (setf legend node))
+               ((and legend (string-equal (dom-element-tag node) "fieldset"))
+                (return (gethash node *layout-boxes*)))))))
+
 (defun intrinsic-length-px (value)
   (cond ((numberp value) (float value 1d0))
         ((consp value) (resolve-px value nil))
@@ -518,18 +565,24 @@ Internal table boxes are not size containers."
       (or (contain-intrinsic-block-size style) 0d0)
       content-h))
 
+(defun box-out-of-flow-p (box)
+  "Absolute and fixed boxes do not size or shift with in-flow legend content."
+  (let ((st (box-style box)))
+    (and st (member (computed-position st) '(:absolute :fixed)))))
+
 (defun legend-fit-width (legend)
   "The legend's border box, shrunk to its contents the way Chromium does."
   (let ((widest 0d0)
         (st (box-style legend)))
     (unless (contain-inline-size-p st)
       (labels ((walk (b)
-                 (cond ((eq (box-kind b) :text)
-                        (setf widest (max widest (box-w b))))
-                       ((box-children b)
-                        (dolist (c (box-children b)) (walk c)))
-                       (t
-                        (setf widest (max widest (box-w b)))))))
+                 (unless (box-out-of-flow-p b)
+                   (cond ((eq (box-kind b) :text)
+                          (setf widest (max widest (box-w b))))
+                         ((box-children b)
+                          (dolist (c (box-children b)) (walk c)))
+                         (t
+                          (setf widest (max widest (box-w b))))))))
         (dolist (c (box-children legend)) (walk c))))
     (+ widest
        (if st
@@ -566,7 +619,7 @@ Internal table boxes are not size containers."
           (when (< fit (box-w legend))
             (setf (box-w legend) fit)
             (labels ((pin (b)
-                       (unless (eq (box-kind b) :text)
+                       (unless (or (eq (box-kind b) :text) (box-out-of-flow-p b))
                          (setf (box-x b) (box-x legend)
                                (box-w b) (min (box-w b) fit))
                          (dolist (c (box-children b)) (pin c)))))
@@ -578,13 +631,22 @@ Internal table boxes are not size containers."
                                                        (computed-bls (box-style legend))))
                                  0d0))))
               (labels ((move-text (b)
-                         (if (eq (box-kind b) :text)
-                             (setf (box-x b) text-x)
-                             (dolist (c (box-children b)) (move-text c)))))
+                         (unless (box-out-of-flow-p b)
+                           (if (eq (box-kind b) :text)
+                               (setf (box-x b) text-x)
+                               (dolist (c (box-children b)) (move-text c))))))
                 (dolist (child (box-children legend)) (move-text child)))))
-          (translate-box legend
-                         (- (+ (box-x box) bl pl dx) (box-x legend))
-                         (- top (box-y legend))))
+          (let ((ldx (- (+ (box-x box) bl pl dx) (box-x legend)))
+                (ldy (- top (box-y legend))))
+            (incf (box-x legend) ldx)
+            (incf (box-y legend) ldy)
+            (labels ((shift (b)
+                       (dolist (c (box-children b))
+                         (unless (box-out-of-flow-p c)
+                           (incf (box-x c) ldx)
+                           (incf (box-y c) ldy)
+                           (shift c)))))
+              (shift legend))))
         (dolist (k (box-children box))
           (unless (eq k legend)
             (translate-box k 0d0 (- yy (box-y k)))
@@ -3376,16 +3438,28 @@ counts down from the length or from start, and li value resets the sequence."
 (defun layout-absolute (el containing cx cy cw ch &optional static-y)
   (declare (ignore cx cy cw ch))
   (let* ((style (dom-element-style el))
-         (cbx (if containing (box-x containing) 0d0))
-         (cby (if containing (box-y containing) 0d0))
-         (cbw (if containing (box-w containing) *viewport-width*))
-         (cbh (if containing (box-h containing) *viewport-height*))
+         (fixed (eq (computed-position style) :fixed))
+         (fieldset (legend-fieldset-box el))
+         (cb (cond
+               ((and fieldset fixed
+                     (fixed-containing-block-style-p (box-style fieldset)))
+                fieldset)
+               ((and fieldset (not fixed)
+                     (absolute-containing-block-style-p (box-style fieldset)))
+                fieldset)
+               (t containing)))
+         (cbx (if cb (box-x cb) 0d0))
+         (cby (if cb (box-y cb) 0d0))
+         (cbw (if cb (box-w cb) *viewport-width*))
+         (cbh (if cb (box-h cb) *viewport-height*))
          (left (definite-length (computed-left style) cbw))
          (right (definite-length (computed-right style) cbw))
          (top (definite-length (computed-top style) cbh))
          (bottom (definite-length (computed-bottom style) cbh))
          (width (computed-width style)))
-    (when (and (eq (computed-position style) :fixed))
+    (when (and fixed
+               (not (and fieldset
+                         (fixed-containing-block-style-p (box-style fieldset)))))
       (setf cbx 0d0 cby 0d0 cbw *viewport-width* cbh *viewport-height*))
     (let ((avail (cond
                    ((and left right (eq width :auto)) (max 0d0 (- cbw left right)))
@@ -5455,6 +5529,7 @@ Star tracks share what remains, and the last star absorbs the rounding."
              (dom-node-children html-element))))
 
 (defun layout-document (html-element)
+  (clrhash *layout-boxes*)
   (let ((frameset (document-frameset html-element)))
     (if frameset
         (layout-frameset frameset 0d0 0d0 *viewport-width* *viewport-height*)
