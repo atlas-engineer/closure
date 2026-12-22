@@ -1714,6 +1714,17 @@
       (check "a source type we cannot decode is skipped"
              (and (> r 250) (> g 250) (> b 250))))))
 
+(defun test-picture-source-type-parameters ()
+  (let* ((html (format nil "<picture>
+                              <source type='application/octet-stream; name=icon.gif' srcset='about:blank'>
+                              <source type=' ImAgE/PNG ; name=icon.png' srcset='~A'>
+                              <img id='pic' src='about:blank'>
+                            </picture>" (fixture-url "square.png")))
+         (root (closure.engine:layout-html html :width 200 :height 100))
+         (pic (closure.engine:find-box root "pic")))
+    (check "picture matches the MIME type case-insensitively and ignores format names in parameters"
+           (and pic (plusp (closure.engine:box-width pic))))))
+
 (defun test-video-poster ()
   (let* ((out "/tmp/closure-engine-video-poster.png")
          (root (closure.engine:render-html
@@ -9407,6 +9418,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-srcset-width)
   (test-img-srcset)
   (test-picture-source)
+  (test-picture-source-type-parameters)
   (test-video-poster)
   (test-object-image)
   (test-audio-control-parts)

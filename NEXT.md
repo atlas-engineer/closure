@@ -649,7 +649,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/div/hidden-until-found`: Keep the box and padding, suppress its contents, and honor author content-visibility overrides.
 - `html/bdi`: Derive bdi direction from the first strong Unicode character
 - `html/br`: Respect line-height across breaks without applying an inline block's vertical alignment to its text.
+- `html/source`: Match picture source MIME types exactly and ignore parameters
 
 ## Next
 
-1. `html/source`
+1. `html/object`

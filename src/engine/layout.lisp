@@ -278,13 +278,13 @@ A sizes list uses the first source size whose media condition matches."
           (car (reduce #'closer-density cands))))))
 
 (defun source-type-ok (type)
-  "True when TYPE is empty or an image kind this engine can decode."
-  (let ((s (string-downcase (string-trim '(#\space) (or type "")))))
+  "Accept an omitted or empty type, or a supported image MIME type without regard to parameters."
+  (let ((s (trim-ws type)))
     (or (zerop (length s))
-        (search "png" s)
-        (search "jpeg" s)
-        (search "jpg" s)
-        (search "gif" s))))
+        (member (trim-ws (subseq s 0 (position #\; s)))
+                '("image/png" "image/x-png" "image/gif"
+                  "image/jpeg" "image/jpg" "image/pjpeg")
+                :test #'string-equal))))
 
 (defun picture-source-url (el)
   "The first matching picture source before this img, or NIL."

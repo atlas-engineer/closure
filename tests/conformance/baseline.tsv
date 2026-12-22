@@ -91,7 +91,7 @@ html/wbr	PASS
 html/nobr	PASS
 html/img	PASS
 html/picture	PASS
-html/source	FAIL
+html/source	PASS
 html/img/srcset	PASS
 html/embed	PASS
 html/object	FAIL
