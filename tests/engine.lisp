@@ -11660,6 +11660,36 @@ mono two</pre>")
     (check "an author margin wins over the centered rule"
            (and author (~ (closure.engine:box-x author) 0d0)))))
 
+(defun test-hr-width-dimension ()
+  (let* ((root (closure.engine:layout-html
+                "<hr id='f' width='80.5'>
+                 <hr id='q' width='10.5%'>
+                 <hr id='z' width='0.0'>
+                 <hr id='p' width='+80'>
+                 <hr id='j' width='80.5foo'>"
+                :width 400 :height 120
+                :stylesheet "body{margin:0}"))
+         (frac (closure.engine:find-box root "f"))
+         (pct (closure.engine:find-box root "q"))
+         (zero (closure.engine:find-box root "z"))
+         (plus (closure.engine:find-box root "p"))
+         (junk (closure.engine:find-box root "j")))
+    (check "dimension rules" (and frac pct zero plus junk))
+    (check "a fractional hr width keeps the fraction"
+           (and frac
+                (~ (closure.engine:box-width frac) 82.5d0 0.05d0)
+                (~ (closure.engine:box-x frac) 158.75d0 0.05d0)))
+    (check "a fractional percentage hr width keeps the fraction"
+           (and pct
+                (~ (closure.engine:box-width pct) 44d0 0.05d0)
+                (~ (closure.engine:box-x pct) 178d0 0.05d0)))
+    (check "a fractional zero hr width is a percentage zero"
+           (and zero (~ (closure.engine:box-width zero) 2d0 0.05d0)))
+    (check "a leading plus is not an hr width"
+           (and plus (~ (closure.engine:box-width plus) 400d0 0.05d0)))
+    (check "junk after a fractional hr width is ignored"
+           (and junk (~ (closure.engine:box-width junk) 82.5d0 0.05d0)))))
+
 (defun test-svg-text ()
   (let ((path "/tmp/closure-engine-svg-text.png"))
     (closure.engine:render-html
@@ -12419,6 +12449,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-nowrap-attr)
   (test-hr-size)
   (test-hr-width-center)
+  (test-hr-width-dimension)
   (test-q)
   (test-blockquote)
   (test-nested-q)

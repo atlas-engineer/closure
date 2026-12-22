@@ -2903,6 +2903,12 @@ with no failing candidate. Barred controls and ordinary elements match neither."
             (let ((n (ignore-errors (parse-integer raw :junk-allowed t))))
               (when (and n (zerop n))
                 (setf raw nil))))
+          ;; An hr width of zero is 0%. A percentage zero still sizes it.
+          (when (and raw
+                     (string= name "width")
+                     (string-equal (dom-element-tag element) "hr")
+                     (html-dimension-zero-p raw))
+            (setf raw "0%"))
           (when raw
             (let ((decl (make-css-decl :property (intern (string-upcase name) :keyword)
                                        :raw raw :origin :author :order 0)))
@@ -3173,12 +3179,36 @@ LI maps both sets plus none. Other values are ignored."
     (when (and n (>= n 0)) (format nil "~Dpx" n))))
 
 (defun html-dimension-raw (raw)
-  "An HTML width or height attribute, as a CSS length."
-  (let ((s (string-trim '(#\space #\newline #\tab #\return) (or raw ""))))
-    (cond ((zerop (length s)) nil)
-          ((char= (char s (1- (length s))) #\%) s)
-          (t (let ((n (ignore-errors (parse-integer s :junk-allowed t))))
-               (when n (format nil "~Dpx" n)))))))
+  "An HTML width or height attribute, as a CSS length.
+The value is a dimension: digits, an optional fraction, and an optional
+percent. A leading plus is not a dimension, and trailing junk is ignored."
+  (let* ((s (string-trim '(#\space #\newline #\tab #\return) (or raw "")))
+         (n (length s))
+         (i 0))
+    (when (and (plusp n) (digit-char-p (char s 0)))
+      (loop while (and (< i n) (digit-char-p (char s i))) do (incf i))
+      (when (and (< (1+ i) n)
+                 (char= (char s i) #\.)
+                 (digit-char-p (char s (1+ i))))
+        (incf i)
+        (loop while (and (< i n) (digit-char-p (char s i))) do (incf i)))
+      (let ((number (subseq s 0 i)))
+        (if (and (< i n) (char= (char s i) #\%))
+            (concatenate 'string number "%")
+            (concatenate 'string number "px"))))))
+
+(defun html-dimension-zero-p (raw)
+  "True when RAW is a zero pixel length from an HTML dimension."
+  (when (and raw (plusp (length raw))
+             (char/= (char raw (1- (length raw))) #\%))
+    (let* ((digits (if (and (>= (length raw) 2)
+                            (string-equal (subseq raw (- (length raw) 2)) "px"))
+                       (subseq raw 0 (- (length raw) 2))
+                       raw))
+           (n (ignore-errors
+                (let ((*read-eval* nil))
+                  (read-from-string digits nil nil)))))
+      (and (numberp n) (zerop n)))))
 
 (defun absolutize (value font-size)
   (cond

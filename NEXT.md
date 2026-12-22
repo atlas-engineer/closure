@@ -736,7 +736,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/wpt/rendering/non-replaced-elements/the-frameset-and-frame-elements/frameset-visibility-hidden.html`: Match an intentionally blank reference when a hidden frameset paints nothing
 - `html/wpt/rendering/non-replaced-elements/the-frameset-and-frame-elements/large-cols-abssize.html`: Fill a frameset from a huge column and paint the frame document canvas
 - `html/wpt/rendering/non-replaced-elements/the-hr-element-0/color.html`: Paint hr color attributes as solid rules with a gray fallback
+- `html/wpt/rendering/non-replaced-elements/the-hr-element-0/width.html`: Parse hr width attributes as HTML dimensions and map zero to 0%
 
 ## Next
 
-1. `html/wpt/rendering/non-replaced-elements/the-hr-element-0/width.html`
+1. `html/wpt/rendering/replaced-elements/attributes-for-embedded-content-and-images/input-align-right-1.html`
