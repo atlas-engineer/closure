@@ -1769,6 +1769,20 @@
       (check "an object paints its image data"
              (and (> r 180) (< g 40) (< b 40))))))
 
+(defun test-nested-object-fallback ()
+  (let ((root (closure.engine:layout-html
+               "<object data='missing.png' type='image/png'>
+                  <object id='inner' data='square.png'>
+                    <div id='fallback'>No image</div>
+                  </object>
+                </object>"
+               :base (fixture-url "page.html")
+               :stylesheet "object{width:40px;height:40px}")))
+    (check "a failed image load exposes the nested object"
+           (closure.engine:find-box root "inner"))
+    (check "the loaded inner image creates no fallback boxes"
+           (null (closure.engine:find-box root "fallback")))))
+
 (defun test-audio-control-parts ()
   (let ((path "/tmp/closure-engine-audio-parts.png"))
     (closure.engine:render-html "<audio controls></audio>"
@@ -9421,6 +9435,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-picture-source-type-parameters)
   (test-video-poster)
   (test-object-image)
+  (test-nested-object-fallback)
   (test-audio-control-parts)
   (test-audio-controls)
   (test-table-layout-fixed)

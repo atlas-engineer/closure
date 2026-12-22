@@ -650,7 +650,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/bdi`: Derive bdi direction from the first strong Unicode character
 - `html/br`: Respect line-height across breaks without applying an inline block's vertical alignment to its text.
 - `html/source`: Match picture source MIME types exactly and ignore parameters
+- `html/object`: Suppress object fallback content when its image loads successfully
 
 ## Next
 
-1. `html/object`
+1. `html/img/density-correction`

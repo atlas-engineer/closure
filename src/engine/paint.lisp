@@ -592,8 +592,7 @@ and gaps between known stops are split evenly."
 (defun paint-image (cr box)
   "Paint a replaced image into its content box, honoring object-fit."
   (let* ((el (box-element box))
-         (path (and el (image-pathname (image-url el))))
-         (surface (and path (load-image-surface path)))
+         (surface (and el (element-image-surface el)))
          (st (box-style box)))
     (when (and el st)
     (multiple-value-bind (bt br bb bl) (border4 st)

@@ -94,7 +94,7 @@ html/picture	PASS
 html/source	PASS
 html/img/srcset	PASS
 html/embed	PASS
-html/object	FAIL
+html/object	PASS
 html/video/poster	PASS
 html/input/image	PASS
 html/img/intrinsic-ratio	PASS

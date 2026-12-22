@@ -76,7 +76,10 @@ is 19.92, and Chromium lays that out as 19.90625."
 
 (defun flow-nodes (element)
   ;; Keep the element's box, but don't size it from descendants or pseudo-elements.
-  (when (hidden-until-found-p element)
+  ;; An object's children are fallback content only if its image fails to load.
+  (when (or (hidden-until-found-p element)
+            (and (string= (dom-element-tag element) "object")
+                 (element-image-surface element)))
     (return-from flow-nodes nil))
   (let ((out nil))
     (labels ((add-generated (text style)
@@ -309,12 +312,17 @@ A sizes list uses the first source size whose media condition matches."
   (when (dom-element-p el)
     (cond
       ((string-equal (dom-element-tag el) "object")
-       (dom-attr el "data"))
+       (when (source-type-ok (dom-attr el "type"))
+         (trim-ws (dom-attr el "data"))))
       ((member (dom-element-tag el) '("img" "image") :test #'string-equal)
        (or (picture-source-url el)
            (select-srcset (dom-attr el "srcset") (dom-attr el "sizes"))
            (dom-attr el "src")))
       (t (dom-attr el "src")))))
+
+(defun element-image-surface (el)
+  (let ((path (image-pathname (image-url el))))
+    (and path (load-image-surface path))))
 
 (defun apply-image-size (box el avail-w avail-h)
   "Size an img from CSS, then HTML width/height, then the file's intrinsic pixels.
