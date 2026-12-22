@@ -199,6 +199,50 @@ a hyphen and a two-digit month from 01 through 12."
   (let ((value (or raw "")))
     (if (valid-month-string-p value) value "")))
 
+(defun january-first-weekday (year)
+  "Proleptic Gregorian weekday of January 1: 0 Sunday through 6 Saturday."
+  (let ((y (1- year)))
+    (mod (+ y (floor y 4) (- (floor y 100)) (floor y 400) 1) 7)))
+
+(defun weeks-in-week-year (year)
+  "ISO week-year length: 53 when January 1 is Thursday, or Wednesday in a leap year."
+  (let ((jan1 (january-first-weekday year)))
+    (if (or (= jan1 4)
+            (and (leap-year-p year) (= jan1 3)))
+        53
+        52)))
+
+(defun valid-week-string-p (string)
+  "HTML valid week string: year of four or more digits and year > 0, a hyphen,
+a capital W, and a two-digit week that exists in that week-year."
+  (let ((n (length string))
+        (i 0))
+    (labels ((digit-at (j)
+               (and (< j n) (ascii-digit-p (char string j))))
+             (two-digits (j)
+               (when (and (digit-at j) (digit-at (1+ j)))
+                 (+ (* 10 (- (char-code (char string j)) (char-code #\0)))
+                    (- (char-code (char string (1+ j))) (char-code #\0))))))
+      (loop while (digit-at i) do (incf i))
+      (unless (and (>= i 4)
+                   (< (+ i 1) n)
+                   (char= (char string i) #\-)
+                   (char= (char string (1+ i)) #\W))
+        (return-from valid-week-string-p nil))
+      (let ((year (parse-integer string :end i)))
+        (unless (plusp year)
+          (return-from valid-week-string-p nil))
+        (incf i 2)
+        (let ((week (two-digits i)))
+          (and week
+               (= n (+ i 2))
+               (<= 1 week (weeks-in-week-year year))))))))
+
+(defun week-input-value (raw)
+  "A week field keeps a valid week string and otherwise is empty."
+  (let ((value (or raw "")))
+    (if (valid-week-string-p value) value "")))
+
 (defun form-control-value (el)
   "The current value of a form control. Empty string when EL is not one."
   (let ((tag (and (dom-element-p el) (dom-element-tag el))))
@@ -228,6 +272,8 @@ a hyphen and a two-digit month from 01 through 12."
             (date-input-value (dom-attr el "value")))
            ((string= type "month")
             (month-input-value (dom-attr el "value")))
+           ((string= type "week")
+            (week-input-value (dom-attr el "value")))
            ((member type '("checkbox" "radio") :test #'string=)
             (if (dom-attr el "checked") "on" ""))
            ((member type '("submit" "button" "reset") :test #'string=)
@@ -266,6 +312,8 @@ a hyphen and a two-digit month from 01 through 12."
             (set-dom-attr el "value" (date-input-value text)))
            ((string= type "month")
             (set-dom-attr el "value" (month-input-value text)))
+           ((string= type "week")
+            (set-dom-attr el "value" (week-input-value text)))
            (t (set-dom-attr el "value" text))))))
     text))
 

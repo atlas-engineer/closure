@@ -1483,6 +1483,44 @@
     (check "an assigned valid month stays in the month field"
            (equal "2024-08" (closure.engine::form-control-value ok)))))
 
+(defun test-week-input-value ()
+  (let* ((root (closure.engine:layout-html
+                "<input id=long type=Week value='2015-W53'>
+                 <input id=leap type=week value='2020-W53'>
+                 <input id=short type=week value='2024-W53'>
+                 <input id=lower type=week value='2024-w02'>
+                 <input id=zero type=week value='2024-W00'>
+                 <input id=year type=week value='0000-W01'>
+                 <input id=ok type=week value='10000-W01'>"
+                :width 800 :height 80))
+         (long (closure.engine::box-element (closure.engine:find-box root "long")))
+         (leap (closure.engine::box-element (closure.engine:find-box root "leap")))
+         (short (closure.engine::box-element (closure.engine:find-box root "short")))
+         (lower (closure.engine::box-element (closure.engine:find-box root "lower")))
+         (zero (closure.engine::box-element (closure.engine:find-box root "zero")))
+         (year (closure.engine::box-element (closure.engine:find-box root "year")))
+         (ok (closure.engine::box-element (closure.engine:find-box root "ok"))))
+    (check "week 53 stays when the week-year has 53 weeks"
+           (and (equal "2015-W53" (closure.engine::form-control-value long))
+                (equal "2015-W53" (closure.engine::control-label long))
+                (equal "2020-W53" (closure.engine::form-control-value leap))
+                (equal "2020-W53" (closure.engine::control-label leap))))
+    (check "week 53 in a 52-week year, a lowercase W, week 00, and year zero empty the field"
+           (and (equal "" (closure.engine::form-control-value short))
+                (equal "" (closure.engine::form-control-value lower))
+                (equal "" (closure.engine::form-control-value zero))
+                (equal "" (closure.engine::form-control-value year))
+                (equal "" (closure.engine::control-label short))))
+    (check "a five-digit year and week 01 stay visible"
+           (equal "10000-W01" (closure.engine::control-label ok)))
+    (closure.engine::set-form-control-value ok "2024-W2")
+    (check "an assigned short week number clears the week field"
+           (and (equal "" (closure.engine::form-control-value ok))
+                (equal "" (closure.engine::control-label ok))))
+    (closure.engine::set-form-control-value ok "2024-W02")
+    (check "an assigned valid week stays in the week field"
+           (equal "2024-W02" (closure.engine::form-control-value ok)))))
+
 (defun test-inline-image-baseline ()
   (let ((png "/tmp/closure-inline-img.png"))
     (write-solid-png png 8 8 0.8d0 0.1d0 0.1d0)
@@ -9512,6 +9550,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-number-input-value)
   (test-date-input-value)
   (test-month-input-value)
+  (test-week-input-value)
   (test-external-css)
   (test-link-rel-whitespace)
   (test-link-media)

@@ -140,7 +140,7 @@ html/input/value-and-size-email	PASS
 html/input/number	PASS
 html/input/date	PASS
 html/input/month	PASS
-html/input/week	FAIL
+html/input/week	PASS
 html/input/time	FAIL
 html/input/datetime-local	FAIL
 html/input/password	PASS

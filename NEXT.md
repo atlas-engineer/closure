@@ -668,7 +668,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/input/number`: Sanitize number input values to valid floating-point numbers
 - `html/input/date`: Keep a valid date string and treat an invalid date as empty.
 - `html/input/month`: Keep a valid month string and treat an invalid month as empty.
+- `html/input/week`: Keep a valid week string and treat an invalid week as empty
 
 ## Next
 
-1. `html/input/week`
+1. `html/input/time`
