@@ -1844,6 +1844,102 @@
       (check "a form that owns an invalid field matches :invalid"
              (and box (~ (closure.engine:box-height box) 39d0))))))
 
+(defun test-valid-state ()
+  (flet ((next-height (markup)
+           (let* ((html (format nil "~a<div id=x></div>" markup))
+                  (root (closure.engine:layout-html
+                         html :width 400
+                         :stylesheet "body{margin:0}div{height:9px}:valid + div{height:39px}")))
+             (closure.engine:box-height (closure.engine:find-box root "x")))))
+    (check "an unconstrained empty text field matches :valid"
+           (~ (next-height "<input>") 39d0))
+    (check "an empty required text field does not match :valid"
+           (~ (next-height "<input required>") 9d0))
+    (check "a filled required text field matches :valid"
+           (~ (next-height "<input required value=ok>") 39d0))
+    (check "an empty patterned field matches :valid until it has a value"
+           (~ (next-height "<input pattern='[0-9]+'>") 39d0))
+    (check "a pattern mismatch does not match :valid"
+           (~ (next-height "<input pattern='[0-9]+' value=abc>") 9d0))
+    (check "a disabled pattern mismatch does not match :valid"
+           (~ (next-height "<input pattern='[0-9]+' value=abc disabled>") 9d0))
+    (check "a readonly pattern mismatch does not match :valid"
+           (~ (next-height "<input pattern='[0-9]+' value=abc readonly>") 9d0))
+    (check "a malformed pattern is ignored and the field stays :valid"
+           (~ (next-height "<input pattern='[' value=abc>") 39d0))
+    (check "a valid email address matches :valid"
+           (~ (next-height "<input type=email value=a@b.co>") 39d0))
+    (check "an invalid email address does not match :valid"
+           (~ (next-height "<input type=email value=abc>") 9d0))
+    (check "an unchecked optional checkbox matches :valid"
+           (~ (next-height "<input type=checkbox>") 39d0))
+    (check "an unchecked required checkbox does not match :valid"
+           (~ (next-height "<input type=checkbox required>") 9d0))
+    (check "a number inside min and max matches :valid"
+           (~ (next-height "<input type=number min=2 max=5 value=3>") 39d0))
+    (check "a number outside min does not match :valid"
+           (~ (next-height "<input type=number min=2 value=1>") 9d0))
+    (check "a number off its step does not match :valid"
+           (~ (next-height "<input type=number min=0 step=2 value=3>") 9d0))
+    (check "range, color, and submit stay :valid because they have no failing constraints"
+           (and (~ (next-height "<input type=range>") 39d0)
+                (~ (next-height "<input type=color>") 39d0)
+                (~ (next-height "<input type=submit>") 39d0)))
+    (check "hidden, reset, and button inputs are barred and do not match :valid"
+           (and (~ (next-height "<input type=hidden>") 9d0)
+                (~ (next-height "<input type=reset>") 9d0)
+                (~ (next-height "<input type=button>") 9d0)))
+    (check "a required empty textarea does not match :valid"
+           (~ (next-height "<textarea required></textarea>") 9d0))
+    (check "a required select whose first option is empty does not match :valid"
+           (~ (next-height "<select required><option value=''></option><option>a</option></select>") 9d0))
+    (check "an unknown input type is a text field and matches :valid when filled"
+           (~ (next-height "<input type=foo value=ok>") 39d0))
+    (check "a plain div does not match :valid"
+           (~ (next-height "<div></div>") 9d0))
+    (let* ((root (closure.engine:layout-html
+                  "<form id=f></form><div id=x></div>"
+                  :width 400
+                  :stylesheet "body{margin:0}div{height:9px}form:valid + div{height:39px}"))
+           (box (closure.engine:find-box root "x")))
+      (check "an empty form matches :valid"
+             (and box (~ (closure.engine:box-height box) 39d0))))
+    (let* ((root (closure.engine:layout-html
+                  "<form id=f><input required></form><div id=x></div>"
+                  :width 400
+                  :stylesheet "body{margin:0}div{height:9px}form:valid + div{height:39px}"))
+           (box (closure.engine:find-box root "x")))
+      (check "a form that owns an invalid field does not match :valid"
+             (and box (~ (closure.engine:box-height box) 9d0))))
+    (let* ((root (closure.engine:layout-html
+                  "<form id=f></form><input required form=f><div id=x></div>"
+                  :width 400
+                  :stylesheet "body{margin:0}div{height:9px}form:valid + div{height:39px}"))
+           (box (closure.engine:find-box root "x")))
+      (check "a form associated by form= with an invalid field does not match :valid"
+             (and box (~ (closure.engine:box-height box) 9d0))))
+    (let* ((root (closure.engine:layout-html
+                  "<fieldset><input required value=ok></fieldset><div id=x></div>"
+                  :width 400
+                  :stylesheet "body{margin:0}div{height:9px}fieldset:valid + div{height:39px}"))
+           (box (closure.engine:find-box root "x")))
+      (check "a fieldset whose descendants satisfy their constraints matches :valid"
+             (and box (~ (closure.engine:box-height box) 39d0))))
+    (let* ((root (closure.engine:layout-html
+                  "<fieldset><input required></fieldset><div id=x></div>"
+                  :width 400
+                  :stylesheet "body{margin:0}div{height:9px}fieldset:valid + div{height:39px}"))
+           (box (closure.engine:find-box root "x")))
+      (check "a fieldset with an invalid descendant does not match :valid"
+             (and box (~ (closure.engine:box-height box) 9d0))))
+    (let* ((root (closure.engine:layout-html
+                  "<datalist><input><div id=x></div></datalist>"
+                  :width 400
+                  :stylesheet "body{margin:0}datalist{display:block}div{height:9px}:valid + div{height:39px}"))
+           (box (closure.engine:find-box root "x")))
+      (check "an input inside a datalist does not match :valid"
+             (and box (~ (closure.engine:box-height box) 9d0))))))
+
 (defun test-inline-image-baseline ()
   (let ((png "/tmp/closure-inline-img.png"))
     (write-solid-png png 8 8 0.8d0 0.1d0 0.1d0)
@@ -9963,6 +10059,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-placeholder-shown-state)
   (test-out-of-range-state)
   (test-invalid-state)
+  (test-valid-state)
   (test-external-css)
   (test-link-rel-whitespace)
   (test-link-media)

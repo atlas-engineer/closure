@@ -1519,6 +1519,23 @@
              (fieldset-has-invalid-descendant-p el)))
         (t (candidate-invalid-p el))))))
 
+(defun candidate-valid-p (el)
+  "A listed control that is a candidate and satisfies its constraints."
+  (and (constraint-candidate-p el)
+       (not (control-constraints-unsatisfied-p el))))
+
+(defun element-valid-p (el)
+  "HTML :valid: a candidate that satisfies its constraints, or a form/fieldset
+with no failing candidate. Barred controls and ordinary elements match neither."
+  (when (dom-element-p el)
+    (let ((tag (dom-element-tag el)))
+      (cond
+        ((string-equal tag "form") (not (form-owns-invalid-candidate-p el)))
+        ((string-equal tag "fieldset")
+         (and (not (candidate-invalid-p el))
+              (not (fieldset-has-invalid-descendant-p el))))
+        (t (candidate-valid-p el))))))
+
 (defun control-out-of-range-p (el)
   "HTML :out-of-range: a candidate whose value is outside its min/max range."
   (and (dom-element-p el)
@@ -1589,6 +1606,7 @@
       ((equal name "placeholder-shown") (placeholder-shown-p el))
       ((equal name "out-of-range") (control-out-of-range-p el))
       ((equal name "invalid") (element-invalid-p el))
+      ((equal name "valid") (element-valid-p el))
       ((equal name "lang")
        (let ((want (string-downcase (or arg ""))))
          (loop for n = el then (dom-node-parent n)

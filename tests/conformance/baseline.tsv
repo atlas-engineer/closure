@@ -158,7 +158,7 @@ html/input/state-checked	PASS
 html/input/state-placeholder-shown	PASS
 html/input/state-out-of-range	PASS
 html/input/state-invalid	PASS
-html/input/state-valid	FAIL
+html/input/state-valid	PASS
 html/form/successful-controls	FAIL
 html/label/activation	FAIL
 html/button	PASS
