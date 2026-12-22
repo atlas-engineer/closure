@@ -2634,7 +2634,7 @@ with no failing candidate. Barred controls and ordinary elements match neither."
 
 (defun list-type-name (raw &optional tag)
   "The list-style-type name for an HTML type attribute, or nil.
-OL maps 1, a, A, i, and I. UL maps disc, circle, and square.
+OL maps 1, a, A, i, and I. UL maps disc, circle, square, and none.
 LI maps both sets plus none. Other values are ignored."
   (let* ((s (string-trim '(#\space #\newline #\tab #\return) (or raw "")))
          (tag (string-downcase (or tag "")))
@@ -2650,7 +2650,7 @@ LI maps both sets plus none. Other values are ignored."
                (cond ((and unordered (string= down "disc")) "disc")
                      ((and unordered (string= down "circle")) "circle")
                      ((and unordered (string= down "square")) "square")
-                     ((and (string= tag "li") (string= down "none"))
+                     ((and unordered (string= down "none"))
                       "none")))))))
 
 (defun html-spacing-raw (raw)

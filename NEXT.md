@@ -709,7 +709,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/wpt/rendering/non-replaced-elements/lists/li-type-supported.html`: Honor li type=none as list-style-type none
 - `html/wpt/rendering/non-replaced-elements/lists/list-style-position-quirks-mode.html`: Put list markers inside the item in quirks mode
 - `html/wpt/rendering/non-replaced-elements/lists/ol-type-unsupported-circle.html`: Ignore unsupported circle type on ordered lists
+- `html/wpt/rendering/non-replaced-elements/lists/ul-type-supported.html`: Honor ul type=none as list-style-type none
 
 ## Next
 
-1. `html/wpt/rendering/non-replaced-elements/lists/ul-type-supported.html`
+1. `html/wpt/rendering/non-replaced-elements/tables/table-border-1.html`

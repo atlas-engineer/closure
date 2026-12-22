@@ -10533,6 +10533,45 @@ mono two</pre>")
     (check "li type=A still applies when ol type=circle is ignored"
            (and g (string= (closure.engine::box-marker g) "A.")))))
 
+(defun test-ul-none-type ()
+  (let* ((html "<ul type='NONE'><li id='a'>Hidden</li></ul>
+                <ul type='disc'>
+                  <li id='b'>Outer
+                    <ul type=' none '><li id='c'>Inner</li></ul>
+                  </li>
+                </ul>
+                <ul type='none'><li id='d' type='disc'>Restored</li></ul>
+                <ul type='none' style='list-style-type:square'><li id='e'>Css</li></ul>
+                <ol type='none'><li id='f'>Ordered</li></ol>
+                <ul type='none'><li id='g'>Still hidden</li></ul>
+                <ul><li id='h'>Default</li></ul>")
+         (root (closure.engine:layout-html html :width 280
+                                          :stylesheet "body{margin:0}"))
+         (a (closure.engine:find-box root "a"))
+         (b (closure.engine:find-box root "b"))
+         (c (closure.engine:find-box root "c"))
+         (d (closure.engine:find-box root "d"))
+         (e (closure.engine:find-box root "e"))
+         (f (closure.engine:find-box root "f"))
+         (g (closure.engine:find-box root "g"))
+         (h (closure.engine:find-box root "h")))
+    (check "ul none type items" (and a b c d e f g h))
+    (check "ul type=NONE hides the marker"
+           (and a (eq (closure.engine::box-marker a) :none)))
+    (check "an outer disc item keeps its marker"
+           (and b (eq (closure.engine::box-marker b) :disc)))
+    (check "a nested ul type=none hides the inner marker"
+           (and c (eq (closure.engine::box-marker c) :none)))
+    (check "li type=disc restores a marker inside ul type=none"
+           (and d (eq (closure.engine::box-marker d) :disc)))
+    (check "an author list-style-type wins over ul type=none"
+           (and e (eq (closure.engine::box-marker e) :square)))
+    (check "ol type=none still keeps a decimal marker"
+           (and f (string= (closure.engine::box-marker f) "1.")))
+    (check "ul type=none does not hide a later default disc"
+           (and g (eq (closure.engine::box-marker g) :none)
+                h (eq (closure.engine::box-marker h) :disc)))))
+
 (defun test-list-style-position-quirks ()
   (labels ((word-x (root text)
              (let ((found nil))
@@ -11310,6 +11349,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-list-type-attr)
   (test-li-type-attr)
   (test-ol-circle-type-ignored)
+  (test-ul-none-type)
   (test-list-style-position-quirks)
   (test-nowrap-attr)
   (test-hr-size)
