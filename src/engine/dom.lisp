@@ -431,6 +431,32 @@ otherwise is empty."
   (let ((value (or raw "")))
     (if (valid-datetime-local-string-p value) value "")))
 
+(defun ascii-hex-digit-p (c)
+  "True when C is an ASCII hexadecimal digit."
+  (and (characterp c)
+       (or (char<= #\0 c #\9)
+           (char<= #\A c #\F)
+           (char<= #\a c #\f))))
+
+(defun valid-simple-color-p (string)
+  "HTML valid simple color: # followed by six ASCII hex digits."
+  (and (stringp string)
+       (= (length string) 7)
+       (char= (char string 0) #\#)
+       (ascii-hex-digit-p (char string 1))
+       (ascii-hex-digit-p (char string 2))
+       (ascii-hex-digit-p (char string 3))
+       (ascii-hex-digit-p (char string 4))
+       (ascii-hex-digit-p (char string 5))
+       (ascii-hex-digit-p (char string 6))))
+
+(defun color-input-value (raw)
+  "A color field keeps a valid simple color in lowercase ASCII and otherwise is #000000."
+  (let ((value (if (stringp raw) raw "")))
+    (if (valid-simple-color-p value)
+        (string-downcase value)
+        "#000000")))
+
 (defun form-control-value (el)
   "The current value of a form control. Empty string when EL is not one."
   (let ((tag (and (dom-element-p el) (dom-element-tag el))))
@@ -466,6 +492,8 @@ otherwise is empty."
             (time-input-value (dom-attr el "value")))
            ((string= type "datetime-local")
             (datetime-local-input-value (dom-attr el "value")))
+           ((string= type "color")
+            (color-input-value (dom-attr el "value")))
            ((string= type "range")
             (range-input-value el))
            ((member type '("checkbox" "radio") :test #'string=)
@@ -512,6 +540,8 @@ otherwise is empty."
             (set-dom-attr el "value" (time-input-value text)))
            ((string= type "datetime-local")
             (set-dom-attr el "value" (datetime-local-input-value text)))
+           ((string= type "color")
+            (set-dom-attr el "value" (color-input-value text)))
            ((string= type "range")
             (set-dom-attr el "value" (range-input-value el text)))
            (t (set-dom-attr el "value" text))))))

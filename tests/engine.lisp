@@ -1606,6 +1606,68 @@
     (check "an assigned valid datetime-local stays in the field"
            (equal "2024-11-10T15:30" (closure.engine::form-control-value ok)))))
 
+(defun test-color-input-value ()
+  (flet ((png-bytes (html path)
+           (closure.engine:render-html html
+            :width 80 :height 40
+            :stylesheet "body{margin:0} input{display:block}"
+            :output path)
+           (with-open-file (in path :element-type '(unsigned-byte 8))
+             (let ((bytes (make-array (file-length in) :element-type '(unsigned-byte 8))))
+               (read-sequence bytes in)
+               bytes))))
+    (let* ((root (closure.engine:layout-html
+                  "<input id=miss type=Color>
+                   <input id=short type=color value='#f00'>
+                   <input id=named type=color value=red>
+                   <input id=alpha type=color value='#cc0000ff'>
+                   <input id=bad type=color value='#gg0000'>
+                   <input id=space type=color value=' #00cc00'>
+                   <input id=upper type=color value='#CC00AA'>
+                   <input id=ok type=color value='#00cc00'>"
+                  :width 700 :height 80))
+           (miss (closure.engine::box-element (closure.engine:find-box root "miss")))
+           (short (closure.engine::box-element (closure.engine:find-box root "short")))
+           (named (closure.engine::box-element (closure.engine:find-box root "named")))
+           (alpha (closure.engine::box-element (closure.engine:find-box root "alpha")))
+           (bad (closure.engine::box-element (closure.engine:find-box root "bad")))
+           (space (closure.engine::box-element (closure.engine:find-box root "space")))
+           (upper (closure.engine::box-element (closure.engine:find-box root "upper")))
+           (ok (closure.engine::box-element (closure.engine:find-box root "ok")))
+           (black (png-bytes "<input type='color' value='#000000'>"
+                             "/tmp/closure-engine-color-black.png"))
+           (shorthand (png-bytes "<input type='color' value='#f00'>"
+                                 "/tmp/closure-engine-color-short.png"))
+           (expanded (png-bytes "<input type='color' value='#ff0000'>"
+                                "/tmp/closure-engine-color-red.png"))
+           (lower (png-bytes "<input type='color' value='#cc00aa'>"
+                             "/tmp/closure-engine-color-lower.png"))
+           (cased (png-bytes "<input type='color' value='#CC00AA'>"
+                             "/tmp/closure-engine-color-upper.png")))
+      (check "a missing color value is black"
+             (equal "#000000" (closure.engine::form-control-value miss)))
+      (check "a three-digit hex, a named color, an eight-digit hex, a non-hex digit, and a leading space become black"
+             (and (equal "#000000" (closure.engine::form-control-value short))
+                  (equal "#000000" (closure.engine::form-control-value named))
+                  (equal "#000000" (closure.engine::form-control-value alpha))
+                  (equal "#000000" (closure.engine::form-control-value bad))
+                  (equal "#000000" (closure.engine::form-control-value space))))
+      (check "uppercase hex is stored in lowercase"
+             (equal "#cc00aa" (closure.engine::form-control-value upper)))
+      (check "a valid simple color stays in the field"
+             (equal "#00cc00" (closure.engine::form-control-value ok)))
+      (closure.engine::set-form-control-value ok "rgb(0,204,0)")
+      (check "an assigned CSS color function becomes black"
+             (equal "#000000" (closure.engine::form-control-value ok)))
+      (closure.engine::set-form-control-value ok "#00CC00")
+      (check "an assigned uppercase simple color stays lowercase"
+             (equal "#00cc00" (closure.engine::form-control-value ok)))
+      (check "a three-digit hex paints as black, not as expanded CSS red"
+             (and (equalp black shorthand)
+                  (not (equalp shorthand expanded))))
+      (check "uppercase hex paints the same as lowercase"
+             (equalp lower cased)))))
+
 (defun test-inline-image-baseline ()
   (let ((png "/tmp/closure-inline-img.png"))
     (write-solid-png png 8 8 0.8d0 0.1d0 0.1d0)
@@ -9719,6 +9781,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-week-input-value)
   (test-time-input-value)
   (test-datetime-local-input-value)
+  (test-color-input-value)
   (test-external-css)
   (test-link-rel-whitespace)
   (test-link-media)

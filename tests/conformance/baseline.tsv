@@ -150,7 +150,7 @@ html/input/radio	PASS
 html/input/file	PASS
 html/input/range	PASS
 html/input/range-step	PASS
-html/input/color	FAIL
+html/input/color	PASS
 html/input/state-required	FAIL
 html/input/state-disabled	PASS
 html/input/state-read-only	FAIL

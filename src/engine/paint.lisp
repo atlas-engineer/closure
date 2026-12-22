@@ -1307,8 +1307,8 @@ It does not apply when borders are collapsed."
   (let ((el (box-element box)))
     (when (and el (string= (box-tag box) "input")
                (string-equal (or (dom-attr el "type") "") "color"))
-      (let* ((raw (or (dom-attr el "value") "#000000"))
-             (color (parse-color-tokens (css-tokenize raw)))
+      (let* ((raw (color-input-value (dom-attr el "value")))
+             (color (parse-hex-color (subseq raw 1)))
              (st (box-style box)))
         (when (and color st (> (box-w box) 12d0) (> (box-h box) 14d0))
           ;; The swatch sits inside a gray frame, inset from the border box.

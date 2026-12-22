@@ -673,7 +673,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/input/datetime-local`: Keep a valid datetime-local string and treat an invalid value as empty
 - `html/input/file`: Ignore file input values and pluralize labels when multiple is set
 - `html/input/range-step`: Snap range input values to the nearest step before painting.
+- `html/input/color`: Sanitize color input values to a simple hex color
 
 ## Next
 
-1. `html/input/color`
+1. `html/input/state-required`
