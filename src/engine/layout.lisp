@@ -781,10 +781,16 @@ the HTML align attribute."
                             (let ((cs (dom-element-style node)))
                               (cond
                                 ((member (computed-position cs) '(:absolute :fixed))
-                                 (flush-inline)
-                                 ;; top:auto uses this static position: where a
-                                 ;; block would start, including the pending margin.
-                                 (push (cons node (+ (max flow-y float-clear) open-margin)) abs))
+                                 ;; An inline abspos keeps the current line as its
+                                 ;; static top. A block abspos starts after that line.
+                                 (let ((line-static (and pending
+                                                         (inline-level-p node)
+                                                         (+ (max flow-y float-clear)
+                                                            (if flow-started 0d0 open-margin)))))
+                                   (flush-inline)
+                                   (push (cons node (or line-static
+                                                        (+ (max flow-y float-clear) open-margin)))
+                                         abs)))
                                 ((member (computed-float cs) '(:left :right))
                                  (flush-inline)
                                  (consume-margin)
@@ -1310,7 +1316,6 @@ so each character takes an equal share of the extra width."
          (base-w (if (plusp (length base-text)) (text-advance base-text fs fam wt fst) 0d0))
          (rtc-w (if (plusp (length rtc-text)) (text-advance rtc-text fs fam wt fst) 0d0))
          (ann-w (if (plusp (length ann-text)) (text-advance ann-text afs afam awt afst) 0d0))
-         (ann-extra (if (plusp (length ann-text)) afs 0d0))
          (ruby-w (cond
                    ((plusp rtc-w) (+ base-w rtc-w))
                    ((> ann-w base-w) ann-w)
@@ -1320,7 +1325,24 @@ so each character takes an equal share of the extra width."
          (ann-asc (font-ascent afs afam awt afst))
          (ann-h (+ ann-asc (font-descent afs afam awt afst)))
          (base-el (or (ruby-sole-base el) el))
-         (box (make-box :kind :inline :style style :element el
+         (base-style (if (and base-el (not (eq base-el el)) (dom-element-style base-el))
+                         (dom-element-style base-el)
+                         style))
+         (rtc-style (if (and rtc (dom-element-style rtc)) (dom-element-style rtc) style))
+         (rt-lead 0d0)
+         (rt-trail 0d0)
+         (ann-extra (if (plusp (length ann-text)) afs 0d0)))
+    (when rt
+      ;; Margins, borders, and padding on the annotation itself shift the base.
+      ;; Container boxes still ignore those edges.
+      (multiple-value-bind (rbt rbr rbb rbl) (border4 rt-style)
+        (declare (ignore rbr rbl))
+        (multiple-value-bind (rpt rpr rpb rpl) (pad4 rt-style fs)
+          (declare (ignore rpr rpl))
+          (setf rt-lead (+ (px (computed-mt rt-style) fs) rbt rpt)
+                rt-trail (+ rpb rbb (px (computed-mb rt-style) fs))
+                ann-extra (+ ann-extra rt-lead rt-trail)))))
+    (let ((box (make-box :kind :inline :style style :element el
                         :tag (dom-element-tag el) :id (dom-element-id el)
                         :w ruby-w :h (+ ann-extra base-h)
                         :baseline (+ ann-extra base-asc)))
@@ -1334,10 +1356,11 @@ so each character takes an equal share of the extra width."
              (glyph-x (+ rt-x (if stretch (/ (- ruby-w ann-w) 2d0) 0d0))))
         (push (make-box :kind :inline :style rt-style :element rt
                         :tag (dom-element-tag rt) :id (dom-element-id rt)
-                        :x rt-x :y 0d0 :w rt-w :h ann-h :baseline ann-asc
+                        :x rt-x :y rt-lead :w rt-w :h ann-h :baseline ann-asc
                         :children (list (make-box :kind :text :style rt-style
+                                                  :element rt
                                                   :text ann-text
-                                                  :x glyph-x :y 0d0
+                                                  :x glyph-x :y rt-lead
                                                   :w ann-w :h ann-h :baseline ann-asc)))
               kids)))
     (when (plusp (length base-text))
@@ -1348,14 +1371,14 @@ so each character takes an equal share of the extra width."
                   for ch = (subseq base-text i (1+ i))
                   for adv = (text-advance ch fs fam wt fst)
                   for slot = (+ adv extra)
-                  do (push (make-box :kind :text :style style :element base-el
+                  do (push (make-box :kind :text :style base-style :element base-el
                                      :text ch
                                      :x (+ pen (/ (max 0d0 (- slot adv)) 2d0))
                                      :y ann-extra
                                      :w adv :h base-h :baseline base-asc)
                            kids)
                      (incf pen slot)))
-          (push (make-box :kind :text :style style :element base-el :text base-text
+          (push (make-box :kind :text :style base-style :element base-el :text base-text
                           :tag (unless (eq base-el el) (dom-element-tag base-el))
                           :id (unless (eq base-el el) (dom-element-id base-el))
                           :x (if (plusp rtc-w) 0d0 (/ (- ruby-w base-w) 2d0))
@@ -1363,13 +1386,13 @@ so each character takes an equal share of the extra width."
                           :w base-w :h base-h :baseline base-asc)
                 kids)))
     (when (plusp (length rtc-text))
-      (push (make-box :kind :text :style style :element rtc :text rtc-text
+      (push (make-box :kind :text :style rtc-style :element rtc :text rtc-text
                       :tag (dom-element-tag rtc) :id (dom-element-id rtc)
                       :x base-w :y 0d0
                       :w rtc-w :h base-h :baseline base-asc)
             kids))
     (setf (box-children box) (nreverse kids))
-    box))
+    box)))
 
 (defun math-operator-form (el)
   "prefix, infix, or postfix. The form attribute wins. Otherwise the

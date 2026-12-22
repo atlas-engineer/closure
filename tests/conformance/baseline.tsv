@@ -626,7 +626,7 @@ css/parse/background-blend-mode	FAIL
 css/supports/background-blend-mode	FAIL
 css/parse/background-clip	PASS
 css/supports/background-clip	FAIL
-css/parse/background-color	FAIL
+css/parse/background-color	PASS
 css/supports/background-color	FAIL
 css/parse/background-image	PASS
 css/supports/background-image	FAIL

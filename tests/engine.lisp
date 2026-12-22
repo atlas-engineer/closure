@@ -5460,6 +5460,38 @@ two</xmp><p id='n' style='width:40px'><nobr id='nb'>nobr text</nobr></p>"
                   (< (abs (- g 118)) 16)
                   (< (abs (- b 118)) 16))))))
 
+(defun test-select-sizing-blank-option ()
+  (let* ((wide (closure.engine:layout-html
+                "<select id='w'><option>some wide option</option></select>"
+                :width 240 :height 40
+                :stylesheet "body{margin:0}"))
+         (blank (closure.engine:layout-html
+                 "<select id='b'><option selected></option>
+                  <option>some wide option</option></select>"
+                 :width 240 :height 40
+                 :stylesheet "body{margin:0}"))
+         (wide-box (closure.engine:find-box wide "w"))
+         (blank-box (closure.engine:find-box blank "b"))
+         (path "/tmp/closure-engine-select-transparent.png")
+         (dark nil))
+    (check "a dropdown stays as wide as its widest option when a blank option is selected"
+           (and wide-box blank-box
+                (~ (closure.engine:box-width wide-box)
+                   (closure.engine:box-width blank-box) 0.5d0)
+                (> (closure.engine:box-width blank-box) 80d0)))
+    (closure.engine:render-html
+     "<select style='color:transparent'><option>some wide option</option></select>"
+     :width 160 :height 30
+     :stylesheet "body{margin:0}"
+     :output path)
+    (loop for x from 3 to 40 do
+      (loop for y from 4 to 14 do
+        (multiple-value-bind (r g b) (png-rgb path x y)
+          (when (and (< r 80) (< g 80) (< b 80))
+            (setf dark t)))))
+    (check "transparent select text leaves the control background"
+           (not dark))))
+
 (defun test-select-last-selected ()
   (let* ((root (closure.engine:layout-html
                 "<select id='s'><option selected>Red</option>
@@ -11207,6 +11239,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-password-paint)
   (test-image-input)
   (test-select-list)
+  (test-select-sizing-blank-option)
   (test-select-last-selected)
   (test-optgroup-disabled)
   (test-selectedcontent)

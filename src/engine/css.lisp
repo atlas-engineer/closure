@@ -332,11 +332,12 @@
         (:ident
          (let ((id (tok-text tok)))
            (cond ((string= id "currentcolor") (values :currentcolor (cdr tokens)))
-                 ((string= id "transparent") (values nil (cdr tokens)))
+                 ((string= id "transparent")
+                  (values (color-bytes 0 0 0 0) (cdr tokens)))
                  ((gethash id *named-colors*)
                   (let ((rgb (gethash id *named-colors*)))
                     (if (null (car rgb))
-                        (values nil (cdr tokens))
+                        (values (color-bytes 0 0 0 0) (cdr tokens))
                         (values (apply #'color-bytes rgb) (cdr tokens)))))
                  (t (values nil tokens)))))
         (:function
@@ -2950,15 +2951,23 @@ with no failing candidate. Barred controls and ordinary elements match neither."
         rules))
 
 (defun apply-global (style prop which)
-  "INHERIT copies PROP from the parent. Inherited properties are already copied."
-  (when (eq which :inherit)
-    (let* ((el *cascade-element*)
-           (parent (and el (dom-node-parent el)))
-           (ps (and (dom-element-p parent) (dom-element-style parent))))
-      (when ps
-        (let ((value (computed-longhand ps prop)))
-          (when value
-            (apply-longhand style prop value (computed-font-size style))))))))
+  "Apply a CSS-wide keyword. INHERIT and UNSET-on-inherited copy from the parent."
+  (let ((inherit (or (eq which :inherit)
+                     (and (eq which :unset)
+                          (member prop *inherited-properties*)))))
+    (cond
+      (inherit
+       (let* ((el *cascade-element*)
+              (parent (and el (dom-node-parent el)))
+              (ps (and (dom-element-p parent) (dom-element-style parent))))
+         (when ps
+           (let ((value (computed-longhand ps prop)))
+             (when value
+               (apply-longhand style prop value (computed-font-size style)))))))
+      ((member which '(:initial :unset))
+       (let ((value (computed-longhand (initial-computed) prop)))
+         (when value
+           (apply-longhand style prop value (computed-font-size style))))))))
 
 ;; origin element is threaded by dynamic variable during cascade
 (defvar *cascade-element* nil)
