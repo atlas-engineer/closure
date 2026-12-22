@@ -612,15 +612,16 @@ Indented group options count only for a list select."
                  (when (dom-element-p c)
                    (cond
                      ((string= (dom-element-tag c) "option")
-                      (consider (option-label c)
+                      ;; A closed select ignores an option's own text-transform.
+                      (consider (control-shown-text (option-label c) el style)
                                 (computed-font-weight style)
                                 (if (and indent-groups (grouped-option-p c)) 16d0 0d0)))
                      ((string= (dom-element-tag c) "optgroup")
                       ;; Group labels are bold, which is what widens the control.
-                      (consider (dom-attr c "label") :bold)
+                      (consider (control-shown-text (dom-attr c "label") el style) :bold)
                       (walk c))
                      (t (walk c)))))))
-      (consider (control-label el))
+      (consider (control-shown-text (control-label el) el style))
       (walk el)
       best)))
 
@@ -989,7 +990,7 @@ the HTML align attribute."
                   (when (and (string= (dom-element-tag el) "input")
                              (member (string-downcase (or (dom-attr el "type") ""))
                                      '("submit" "reset" "button") :test #'string=))
-                    (let* ((label (control-label el))
+                    (let* ((label (control-shown-text (control-label el) el style))
                            (adv (text-advance label
                                               (computed-font-size style)
                                               (computed-font-family style)
@@ -1008,7 +1009,7 @@ the HTML align attribute."
                                      pt pb bt bb)))))))
                   (when (and (string= (dom-element-tag el) "button")
                              (eq (computed-width style) :auto))
-                    (let ((adv (text-advance (dom-text-content el)
+                    (let ((adv (text-advance (control-shown-text (dom-text-content el) el style)
                                              (computed-font-size style)
                                              (computed-font-family style)
                                              (computed-font-weight style)
@@ -1130,6 +1131,13 @@ the HTML align attribute."
                   (string-upcase (subseq text 0 1))
                   (string-downcase (subseq text 1))))
     (t text)))
+
+(defun control-shown-text (text node style)
+  "TEXT after the text-transform of NODE, or of STYLE when NODE has none."
+  (transform-text (or text "")
+                  (computed-text-transform
+                   (or (and (dom-element-p node) (dom-element-style node))
+                       style))))
 
 (defun spaced-advance (text size family weight fstyle spacing)
   "Advance of TEXT plus letter-spacing between its characters."

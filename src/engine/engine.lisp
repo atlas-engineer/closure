@@ -103,7 +103,7 @@ script element after style and layout. Left unset until that engine exists.")
    meter { display: inline-block; width: 80px; height: 16px; vertical-align: -0.2em; }
    hr { display: block; margin-top: 0.5em; margin-bottom: 0.5em; margin-left: auto; margin-right: auto; border: 1px inset #808080; }
    center { text-align: center; }
-   button, input, select, textarea { font-family: sans-serif; font-size: smaller; }
+   button, input, select, textarea { font-family: sans-serif; font-size: smaller; text-transform: none; }
    button { display: inline-block; background: #efefef; border: 2px outset #efefef; padding: 1px 6px; }
    input { background: #fff; box-sizing: border-box; border: 1px solid #767676;
      padding: 1px 2px; width: 177px; height: 21px; }

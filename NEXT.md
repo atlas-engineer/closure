@@ -705,7 +705,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/wpt/obsolete/requirements-for-implementations/the-marquee-element-0/marquee-min-intrinsic-size.html`: Align an inline-block around a marquee on the marquee line baseline
 - `html/wpt/rendering/non-replaced-elements/flow-content-0/div-align.html`: Align block descendants for HTML align left, center, and right
 - `html/wpt/rendering/non-replaced-elements/form-controls/select-sizing-001.html`: Honor CSS transparent so hidden select labels do not paint
+- `html/wpt/rendering/non-replaced-elements/form-controls/text-transform.html`: Reset form-control text-transform unless the control sets it
 
 ## Next
 
-1. `html/wpt/rendering/non-replaced-elements/form-controls/text-transform.html`
+1. `html/wpt/rendering/non-replaced-elements/lists/li-type-supported.html`

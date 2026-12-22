@@ -668,7 +668,8 @@ Returns the lines and, for each line, the paragraph it came from."
   "Draw the value of an input, select, or textarea. Buttons paint their own text."
   (let* ((el (box-element box))
          (st (box-style box))
-         (label (and el (control-label el))))
+         (raw (and el (control-label el)))
+         (label (and raw (transform-text raw (computed-text-transform st)))))
     (when (and st label (plusp (length label)))
       (multiple-value-bind (bt br bb bl) (border4 st)
         (multiple-value-bind (pt pr pb pl) (pad4 st (box-w box))
@@ -1267,9 +1268,12 @@ It does not apply when borders are collapsed."
                                               (and grouped
                                                    (or (dom-attr parent "disabled")
                                                        (control-disabled-p parent)))))
-                                (text (if (eq kind :label)
-                                          (or (dom-attr node "label") "")
-                                          (option-label node))))
+                                (text (transform-text
+                                       (if (eq kind :label)
+                                           (or (dom-attr node "label") "")
+                                           (option-label node))
+                                       (computed-text-transform
+                                        (or (dom-element-style node) st)))))
                            (when (and (eq kind :option) (member node marked))
                              (fill-rect cr x y w rowh gray))
                            (select-cairo-font cr (cairo-family fam) (cairo-slant fst)
@@ -1315,8 +1319,10 @@ It does not apply when borders are collapsed."
                           (/ (max 0d0 (- (box-h box) (+ asc desc))) 2d0)
                           asc))
              ;; The value content attribute cannot name a selected file.
-             (button (if multiple "Choose Files" "Choose File"))
-             (label (if multiple "No files chosen" "No file chosen")))
+             (button (transform-text (if multiple "Choose Files" "Choose File")
+                                     (computed-text-transform st)))
+             (label (transform-text (if multiple "No files chosen" "No file chosen")
+                                    (computed-text-transform st))))
         (let ((x (float (round (box-x box)) 1d0))
               (y (float (round (box-y box)) 1d0))
               (bh (float (round (box-h box)) 1d0)))

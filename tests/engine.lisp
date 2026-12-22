@@ -4068,6 +4068,87 @@ b</div>"
            (and up (~ (closure.engine:box-width up)
                       (closure.engine::text-advance "AB" 16d0 "serif" :normal :normal))))))
 
+(defun test-form-control-text-transform ()
+  (labels ((shown (box)
+             (or (and (eq (closure.engine::box-kind box) :text)
+                      (closure.engine::box-text box))
+                 (loop for child in (closure.engine::box-children box)
+                       for text = (shown child)
+                       when (and text (plusp (length text)))
+                         return text)))
+           (laid (html)
+             (closure.engine:layout-html html :width 480 :height 160
+                                         :stylesheet "body{margin:0;font-size:16px}")))
+    (let* ((plain (laid "<button id='b'>ab</button>
+                         <select id='s'><option>ab</option></select>
+                         <input id='i' value='ab'>
+                         <textarea id='t'>ab</textarea>"))
+           (inherited (laid "<div style='text-transform:uppercase'>
+                               <button id='b'>ab</button>
+                               <select id='s'><option>ab</option></select>
+                               <input id='i' value='ab'>
+                               <textarea id='t'>ab</textarea>
+                             </div>"))
+           (own (laid "<button id='b' style='text-transform:uppercase'>ab</button>
+                       <select id='s' style='text-transform:uppercase'><option>ab</option></select>"))
+           (caps (laid "<button id='b'>AB</button>
+                        <select id='s'><option>AB</option></select>"))
+           (plain-b (closure.engine:find-box plain "b"))
+           (inherited-b (closure.engine:find-box inherited "b"))
+           (own-b (closure.engine:find-box own "b"))
+           (caps-b (closure.engine:find-box caps "b"))
+           (plain-s (closure.engine:find-box plain "s"))
+           (inherited-s (closure.engine:find-box inherited "s"))
+           (own-s (closure.engine:find-box own "s"))
+           (caps-s (closure.engine:find-box caps "s"))
+           (inherited-i (closure.engine:find-box inherited "i"))
+           (inherited-t (closure.engine:find-box inherited "t")))
+      (check "form control transform boxes"
+             (and plain-b inherited-b own-b caps-b plain-s inherited-s own-s caps-s
+                  inherited-i inherited-t))
+      (check "inherited uppercase leaves a button label as written"
+             (string= (or (shown inherited-b) "") "ab"))
+      (check "inherited uppercase leaves a button as wide as its letters"
+             (and plain-b inherited-b
+                  (~ (closure.engine:box-width inherited-b)
+                     (closure.engine:box-width plain-b))))
+      (check "a button can still uppercase its own label"
+             (string= (or (shown own-b) "") "AB"))
+      (check "an uppercase button is measured as capitals"
+             (and own-b caps-b
+                  (~ (closure.engine:box-width own-b)
+                     (closure.engine:box-width caps-b))))
+      (check "inherited uppercase leaves a select as wide as its option"
+             (and plain-s inherited-s
+                  (~ (closure.engine:box-width inherited-s)
+                     (closure.engine:box-width plain-s))))
+      (check "an uppercase select is measured as capitals"
+             (and own-s caps-s
+                  (~ (closure.engine:box-width own-s)
+                     (closure.engine:box-width caps-s))))
+      (let* ((plain-opt (laid "<select id='s'><option>ABCDEFGHIJK</option></select>"))
+             (lower-opt (laid "<select id='s'><option style='text-transform:lowercase'>ABCDEFGHIJK</option></select>"))
+             (plain-box (closure.engine:find-box plain-opt "s"))
+             (lower-box (closure.engine:find-box lower-opt "s")))
+        (check "an option text-transform does not change a closed select width"
+               (and plain-box lower-box
+                    (~ (closure.engine:box-width plain-box)
+                       (closure.engine:box-width lower-box)))))
+      (check "form controls reset inherited text-transform"
+             (and inherited-i inherited-t inherited-s inherited-b
+                  (eq (closure.engine::computed-text-transform
+                       (closure.engine::box-style inherited-i))
+                      :none)
+                  (eq (closure.engine::computed-text-transform
+                       (closure.engine::box-style inherited-t))
+                      :none)
+                  (eq (closure.engine::computed-text-transform
+                       (closure.engine::box-style inherited-s))
+                      :none)
+                  (eq (closure.engine::computed-text-transform
+                       (closure.engine::box-style inherited-b))
+                      :none))))))
+
 (defun test-word-spacing ()
   (let* ((root (closure.engine:layout-html
                 "<p><span>AA BB</span> <span style='word-spacing:10px'>AA BB</span></p>"
@@ -11288,6 +11369,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-letter-spacing)
   (test-word-spacing)
   (test-text-transform)
+  (test-form-control-text-transform)
   (test-visibility-hidden)
   (test-outline)
   (test-outline-dashed)
