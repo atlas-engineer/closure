@@ -640,7 +640,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/summary/only-first-has-marker`: Show disclosure markers only on the first direct summary of each details element
 - `html/details/exclusive-group`: Keep only the first open details element in each named group
 - `html/link/rel-token`: Match stylesheet as a complete case-insensitive link rel token
+- `html/link/media`: Honor media queries on linked stylesheets
 
 ## Next
 
-1. `html/link/media`
+1. `html/link/disabled`

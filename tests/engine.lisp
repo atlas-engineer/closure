@@ -8952,6 +8952,23 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
       (check "non-breaking space does not separate link rel tokens"
              (~ (width "author&#160;stylesheet") 200d0)))))
 
+(defun test-link-media ()
+  (uiop:with-temporary-file (:pathname path :stream out :type "css")
+    (write-string "#target { width: 60px }" out)
+    (finish-output out)
+    (flet ((target-width (media width)
+             (let* ((html (format nil "<link rel=stylesheet media='~a' href='file://~a'><div id=target>x</div>"
+                                  media (namestring path)))
+                    (root (closure.engine:layout-html html :width width :stylesheet "body{margin:0}")))
+               (closure.engine:box-width (closure.engine:find-box root "target")))))
+      (let ((media "print, screen and (min-width: 240px)"))
+        (check "link media list matches at the minimum viewport width"
+               (~ (target-width media 240) 60d0))
+        (check "link media list excludes narrower viewports"
+               (~ (target-width media 239) 239d0)))
+      (check "blank link media applies at any width"
+             (~ (target-width " &#9; " 180) 60d0)))))
+
 (defun run-tests ()
   (format t "~&Closure engine tests~%")
   (test-javascript)
@@ -8980,6 +8997,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-form-controls)
   (test-external-css)
   (test-link-rel-whitespace)
+  (test-link-media)
   (test-lisp-script)
   (test-scroll-and-hit)
   (test-window-scroll)
