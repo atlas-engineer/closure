@@ -643,7 +643,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/link/media`: Honor media queries on linked stylesheets
 - `html/link/disabled`: Skip loading linked stylesheets when the disabled attribute is present
 - `html/style/media`: Honor media queries on HTML style elements
+- `html/style/non-css`: Ignore HTML style elements with non-CSS types
 
 ## Next
 
-1. `html/style/non-css`
+1. `html/base/first-href`

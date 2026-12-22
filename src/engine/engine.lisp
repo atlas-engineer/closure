@@ -256,6 +256,8 @@ script element after style and layout. Left unset until that engine exists.")
         (map-elements doc (lambda (el)
                             (cond
                               ((and (string= (dom-element-tag el) "style")
+                                    (member (or (dom-attr el "type") "") '("" "text/css")
+                                            :test #'string-equal)
                                     (stylesheet-media-matches-p el width height))
                                (push (list :style (dom-text-content el)) authored))
                               ((and (string= (dom-element-tag el) "link")

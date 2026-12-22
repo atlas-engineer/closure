@@ -6,7 +6,7 @@ html/link/rel-token	PASS
 html/link/media	PASS
 html/link/disabled	PASS
 html/style/media	PASS
-html/style/non-css	FAIL
+html/style/non-css	PASS
 html/base/first-href	FAIL
 html/title	FAIL
 html/html	PASS
