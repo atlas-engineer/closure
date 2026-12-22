@@ -201,12 +201,69 @@ The normal border is omitted while that image is drawn. Returns T when painted."
               (cairo-fill cr))
             t))))))
 
+(defun uniform-solid-border-p (st)
+  "Border sides share one solid width and one color."
+  (multiple-value-bind (bt br bb bl) (border4 st)
+    (and (> bt 0d0) (= bt br) (= bt bb) (= bt bl)
+         (eq (computed-bts st) :solid)
+         (eq (computed-brs st) :solid)
+         (eq (computed-bbs st) :solid)
+         (eq (computed-bls st) :solid)
+         (equal (color-or (computed-btc st) st) (color-or (computed-brc st) st))
+         (equal (color-or (computed-btc st) st) (color-or (computed-bbc st) st))
+         (equal (color-or (computed-btc st) st) (color-or (computed-blc st) st)))))
+
+(defun clip-outside-legend (cr box)
+  "Keep later painting off the legend border box. Caller saves and restores."
+  (let ((legend (fieldset-legend box)))
+    (when legend
+      (cairo-set-fill-rule cr 1)
+      (cairo-rectangle cr
+                       (- (box-x box) 1d0) (- (box-y box) 1d0)
+                       (+ (box-w box) 2d0) (+ (box-h box) 2d0))
+      (cairo-rectangle cr (box-x legend) (box-y legend)
+                       (box-w legend) (box-h legend))
+      (cairo-clip cr)
+      (cairo-set-fill-rule cr 0))))
+
+(defun paint-rounded-border (cr box)
+  "A uniform solid border follows border-radius. The ring is filled once so a
+translucent color is not composited twice at the corners. A fieldset frame
+starts at the border through its legend, and the legend leaves a gap."
+  (let* ((st (box-style box))
+         (radius (and st (computed-radius st))))
+    (when (and st (box-element box) (numberp radius) (> radius 0.5d0)
+               (string= (or (box-tag box) "") "fieldset")
+               (uniform-solid-border-p st)
+               (> (box-w box) 0d0) (> (box-h box) 0d0))
+      (multiple-value-bind (bt br bb bl) (border4 st)
+        (declare (ignore br bb bl))
+        (multiple-value-bind (legend-y legend-x legend-w) (fieldset-border-top box bt)
+          (declare (ignore legend-x legend-w))
+          (let* ((x (box-x box))
+                 (y (or legend-y (box-y box)))
+                 (w (box-w box))
+                 (h (- (+ (box-y box) (box-h box)) y))
+                 (inner (max 0d0 (- radius bt))))
+            (when (and (> w (* 2d0 bt)) (> h (* 2d0 bt)))
+              (cairo-save cr)
+              (clip-outside-legend cr box)
+              (set-color cr (color-or (computed-btc st) st))
+              (cairo-set-fill-rule cr 1)
+              (rounded-rect cr x y w h radius)
+              (rounded-rect cr (+ x bt) (+ y bt) (- w bt bt) (- h bt bt) inner)
+              (cairo-fill cr)
+              (cairo-set-fill-rule cr 0)
+              (cairo-restore cr)
+              t)))))))
+
 (defun paint-border (cr box)
   (let* ((st (box-style box))
          (x (box-x box)) (y (box-y box)) (w (box-w box)) (h (box-h box)))
     ;; Anonymous line boxes share the parent's style. The border belongs to
     ;; the element, so a fieldset rule must not be painted again on its text.
-    (when (and st (box-element box) (> w 0d0) (> h 0d0))
+    (when (and st (box-element box) (> w 0d0) (> h 0d0)
+               (not (paint-rounded-border cr box)))
       (multiple-value-bind (bt br bb bl) (border4 st)
         (let ((legend (fieldset-legend box)))
         (flet ((side (bw color style x1 y1 ww hh horizontal)
@@ -1122,6 +1179,19 @@ Returns the lines and, for each line, the paragraph it came from."
             (incf y pt)
             (decf w (+ pl pr))
             (decf h (+ pt pb))))))
+    ;; A fieldset's frame starts at the border through the legend, not at the
+    ;; top of the legend. The background follows that frame.
+    (when (and st (fieldset-legend box))
+      (multiple-value-bind (bt br bb bl) (border4 st)
+        (declare (ignore br bb bl))
+        (multiple-value-bind (fy fx fw) (fieldset-border-top box bt)
+          (declare (ignore fx fw))
+          (when fy
+            (let* ((inset (max 0d0 (- y (box-y box))))
+                   (top (+ fy inset))
+                   (delta (max 0d0 (- top y))))
+              (incf y delta)
+              (decf h delta))))))
     (values x y (max 0d0 w) (max 0d0 h))))
 
 (defun background-style (box)

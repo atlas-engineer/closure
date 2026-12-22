@@ -519,6 +519,42 @@ Internal table boxes are not size containers."
       (transform-containing-block-p style)
       (contain-layout-p style)))
 
+(defun viewport-absolute-p (box)
+  "Absolute BOX uses a definite inset against the viewport.
+A root margin shift must not move that inset. A static position still
+moves with the document, and a legend whose fieldset is the containing
+block stays with that fieldset."
+  (let ((el (box-element box))
+        (st (box-style box)))
+    (and el st (eq (computed-position st) :absolute)
+         (eq (computed-left st) :auto)
+         (or (not (eq (computed-top st) :auto))
+             (not (eq (computed-bottom st) :auto)))
+         ;; Layout still resolves a body child's inset against the body, whose
+         ;; origin is the viewport before the root margin shift. A nested
+         ;; absolute box is placed against its parent, so it must keep that
+         ;; parent's shift.
+         (let ((parent (dom-node-parent el)))
+           (and (dom-element-p parent)
+                (member (dom-element-tag parent) '("body" "html")
+                        :test #'string-equal)))
+         (let ((fieldset (legend-fieldset-box el)))
+           (if (and fieldset (box-style fieldset)
+                    (absolute-containing-block-style-p (box-style fieldset)))
+               nil
+               (loop for node = (dom-node-parent el) then (dom-node-parent node)
+                     while (dom-element-p node)
+                     never (absolute-containing-block-style-p
+                            (dom-element-style node))))))))
+
+(defun restore-viewport-absolute (box dy)
+  "Undo a root margin shift for viewport-absolute boxes. Descendants move with them."
+  (when box
+    (if (viewport-absolute-p box)
+        (translate-box box 0d0 (- dy))
+        (dolist (c (box-children box))
+          (restore-viewport-absolute c dy)))))
+
 (defun legend-fieldset-box (el)
   "Fieldset box when EL is inside that fieldset's legend."
   (let ((legend nil))
@@ -5552,7 +5588,8 @@ Star tracks share what remains, and the last star absorbs the rounding."
         (layout-frameset frameset 0d0 0d0 *viewport-width* *viewport-height*)
         (let ((root (layout-element html-element 0d0 0d0 *viewport-width* *viewport-height* nil)))
           (when (and root (> (box-collapsed-top root) 0d0))
-            (translate-box root 0d0 (box-collapsed-top root)))
+            (translate-box root 0d0 (box-collapsed-top root))
+            (restore-viewport-absolute root (box-collapsed-top root)))
           root))))
 
 (defun box-width (box) (box-w box))

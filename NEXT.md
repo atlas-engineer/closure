@@ -720,7 +720,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/wpt/rendering/non-replaced-elements/the-fieldset-and-legend-elements/empty-scrollable.html`: Reset cascaded styles with CSS all so empty scrollable fieldsets match blocks
 - `html/wpt/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-border-gap-negative-margin.html`: Gap fieldset borders where a negatively margined legend overlaps them
 - `html/wpt/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-border-gap-position-relative.html`: Center a short legend on a thick fieldset border and keep the gap
+- `html/wpt/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-border-radius-with-alpha.html`: Paint a rounded translucent fieldset border on the legend frame
 
 ## Next
 
-1. `html/wpt/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-border-radius-with-alpha.html`
+1. `html/wpt/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-containing-block.html`

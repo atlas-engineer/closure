@@ -7137,6 +7137,56 @@ two</xmp><p id='n' style='width:40px'><nobr id='nb'>nobr text</nobr></p>"
       (check "the relatively shifted legend paints over its border gap"
              (and (< r 20) (> g 240) (< b 20))))))
 
+(defun test-fieldset-border-radius-alpha ()
+  (let* ((html "<fieldset id='f' style='margin:0;padding:0;width:80px;height:40px;border:6px solid rgba(255,0,0,0.9);border-radius:12px;background:#008000'>
+                  <legend id='l' style='margin:0;padding:0;width:24px;height:30px'></legend>
+                </fieldset>")
+         (path "/tmp/closure-engine-fieldset-radius-alpha.png")
+         (root (closure.engine:render-html html :width 120 :height 80
+                                          :stylesheet "body{margin:0}"
+                                          :output path))
+         (field (closure.engine:find-box root "f"))
+         (legend (closure.engine:find-box root "l")))
+    (check "a rounded fieldset keeps its legend on the top border"
+           (and field legend
+                (~ (closure.engine:box-y legend) (closure.engine:box-y field))))
+    (let* ((fx (floor (closure.engine:box-x field)))
+           (fy (floor (closure.engine:box-y field)))
+           (fw (floor (closure.engine:box-width field)))
+           (fh (floor (closure.engine:box-height field)))
+           (lx (floor (+ (closure.engine:box-x legend) 8)))
+           (ly (floor (+ (closure.engine:box-y legend) 14)))
+           (mid-y (floor (+ fy (/ fh 2))))
+           (bottom-y (1- (+ fy fh)))
+           (bottom-x (floor (+ fx (/ fw 2)))))
+      (multiple-value-bind (r g b) (png-rgb path (1+ fx) (+ fy 2))
+        (check "the fieldset frame does not paint above the border through the legend"
+               (and (> r 250) (> g 250) (> b 250))))
+      (multiple-value-bind (r g b) (png-rgb path (+ fx 2) mid-y)
+        (check "the straight left edge of a translucent rounded border stays red"
+               (and (> r 180) (< g 90) (< b 40))))
+      (multiple-value-bind (r g b) (png-rgb path lx ly)
+        (check "the legend gap stays open on a rounded fieldset border"
+               (and (< r 40) (> g 80) (< b 40))))
+      (multiple-value-bind (r g b) (png-rgb path fx bottom-y)
+        (check "a translucent rounded corner leaves the square corner empty"
+               (and (> r 250) (> g 250) (> b 250))))
+      (multiple-value-bind (r g b) (png-rgb path bottom-x bottom-y)
+        (check "the straight bottom edge of the rounded border stays red"
+               (and (> r 180) (< g 90) (< b 40))))))
+  (let* ((html "<!DOCTYPE html><div style='position:absolute;top:20px;width:20px;height:20px;background:#0a0'></div>")
+         (root (closure.engine:layout-html html :width 80 :height 60))
+         (box nil))
+    (labels ((walk (b)
+               (when b
+                 (when (and (closure.engine::box-style b)
+                            (eq (closure.engine::computed-position (closure.engine::box-style b)) :absolute))
+                   (setf box b))
+                 (dolist (c (closure.engine::box-children b)) (walk c)))))
+      (walk root))
+    (check "a viewport absolute box keeps its top after the root margin shift"
+           (and box (~ (closure.engine:box-y box) 20d0)))))
+
 (defun test-all-initial-fieldset ()
   (let* ((root (closure.engine:layout-html
                 "<fieldset id='plain'><legend>Legend</legend>Field</fieldset>
@@ -12001,6 +12051,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-legend-out-of-flow)
   (test-fieldset-border-gap-margin)
   (test-fieldset-border-gap-relative)
+  (test-fieldset-border-radius-alpha)
   (test-all-initial-fieldset)
   (test-margin-unit)
   (test-smaller-headings)

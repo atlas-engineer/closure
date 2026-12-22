@@ -82,6 +82,7 @@
 (cffi:defcfun ("cairo_set_line_width" cairo-set-line-width) :void (cr :pointer) (w :double))
 (cffi:defcfun ("cairo_set_dash" cairo-set-dash) :void
   (cr :pointer) (dashes :pointer) (n :int) (offset :double))
+(cffi:defcfun ("cairo_set_fill_rule" cairo-set-fill-rule) :void (cr :pointer) (rule :int))
 (cffi:defcfun ("cairo_clip" cairo-clip) :void (cr :pointer))
 (cffi:defcfun ("cairo_reset_clip" cairo-reset-clip) :void (cr :pointer))
 
