@@ -762,6 +762,115 @@ present and the control's value is empty. Whitespace in a textarea is a value."
               (zerop (length (form-control-value el)))))
         (t nil)))))
 
+(defun html-date-parts (string)
+  "Year, month, and day of a valid date string, or NIL."
+  (when (and (stringp string) (valid-date-string-p string))
+    (let ((dash (position #\- string)))
+      (list (parse-integer string :end dash)
+            (parse-integer string :start (1+ dash) :end (+ dash 3))
+            (parse-integer string :start (+ dash 4))))))
+
+(defun html-month-parts (string)
+  "Year and month of a valid month string, or NIL."
+  (when (and (stringp string) (valid-month-string-p string))
+    (let ((dash (position #\- string)))
+      (list (parse-integer string :end dash)
+            (parse-integer string :start (1+ dash))))))
+
+(defun html-week-parts (string)
+  "Week-year and week of a valid week string, or NIL."
+  (when (and (stringp string) (valid-week-string-p string))
+    (let ((dash (position #\- string)))
+      (list (parse-integer string :end dash)
+            (parse-integer string :start (+ dash 2))))))
+
+(defun html-time-milliseconds (string)
+  "Milliseconds after midnight for a valid time string, or NIL."
+  (when (and (stringp string) (valid-time-string-p string))
+    (let* ((hour (parse-integer string :end 2))
+           (minute (parse-integer string :start 3 :end 5))
+           (second (if (>= (length string) 8)
+                       (parse-integer string :start 6 :end 8)
+                       0))
+           (fraction (if (>= (length string) 10)
+                         (let* ((digits (subseq string 9))
+                                (n (parse-integer digits)))
+                           (* n (expt 10 (- 3 (length digits)))))
+                         0)))
+      (+ (* (+ (* (+ (* hour 60) minute) 60) second) 1000) fraction))))
+
+(defun html-datetime-local-parts (string)
+  "Date parts plus milliseconds for a valid local date and time, or NIL."
+  (when (and (stringp string) (valid-datetime-local-string-p string))
+    (let* ((sep (or (position #\T string) (position #\Space string)))
+           (date (html-date-parts (subseq string 0 sep)))
+           (time (html-time-milliseconds (subseq string (1+ sep)))))
+      (append date (list time)))))
+
+(defun html-range-comparable (type string)
+  "A comparable min, max, or value for TYPE, or NIL when STRING is invalid."
+  (cond
+    ((member type '("number" "range") :test #'string=)
+     (html-floating-point-number string))
+    ((string= type "date") (html-date-parts string))
+    ((string= type "month") (html-month-parts string))
+    ((string= type "week") (html-week-parts string))
+    ((string= type "time") (html-time-milliseconds string))
+    ((string= type "datetime-local") (html-datetime-local-parts string))
+    (t nil)))
+
+(defun range-comparable< (a b)
+  "True when comparable range value A is strictly before B."
+  (cond
+    ((and (numberp a) (numberp b)) (< a b))
+    ((and (consp a) (consp b))
+     (loop for left in a
+           for right in b
+           do (cond ((< left right) (return t))
+                    ((> left right) (return nil)))
+           finally (return nil)))
+    (t nil)))
+
+(defun input-range-type (el)
+  "The input type when EL has HTML range limitations, otherwise NIL."
+  (when (and (dom-element-p el) (string-equal (dom-element-tag el) "input"))
+    (let ((type (string-downcase (or (dom-attr el "type") "text"))))
+      (when (member type '("number" "range" "date" "month" "week" "time"
+                           "datetime-local")
+                    :test #'string=)
+        type))))
+
+(defun input-range-bounds (el type)
+  "Comparable minimum and maximum for EL. RANGE always has both limits."
+  (if (string= type "range")
+      (let* ((minimum (range-minimum el))
+             (maximum (range-maximum el minimum)))
+        (values minimum maximum))
+      (values (html-range-comparable type (dom-attr el "min"))
+              (html-range-comparable type (dom-attr el "max")))))
+
+(defun input-value-out-of-range-p (el)
+  "True when EL has range limitations, a non-empty value, and that value sits
+outside min/max. Date and time types wrap when the minimum is after the maximum."
+  (let ((type (input-range-type el)))
+    (when type
+      (multiple-value-bind (minimum maximum) (input-range-bounds el type)
+        (when (or minimum maximum)
+          (let* ((raw (form-control-value el))
+                 (value (and (plusp (length raw))
+                             (html-range-comparable type raw))))
+            (when value
+              (let ((reversed (and (member type '("date" "month" "week" "time"
+                                                  "datetime-local")
+                                           :test #'string=)
+                                   minimum maximum
+                                   (range-comparable< maximum minimum)))
+                    (under (and minimum (range-comparable< value minimum)))
+                    (over (and maximum (range-comparable< maximum value))))
+                (if reversed
+                    (and under over)
+                    (or under over))))))))))
+
 (defun control-label (el)
   "Text painted inside a form control."
   (let ((tag (dom-element-tag el)))

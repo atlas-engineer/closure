@@ -156,7 +156,7 @@ html/input/state-disabled	PASS
 html/input/state-read-only	PASS
 html/input/state-checked	PASS
 html/input/state-placeholder-shown	PASS
-html/input/state-out-of-range	FAIL
+html/input/state-out-of-range	PASS
 html/input/state-invalid	FAIL
 html/input/state-valid	FAIL
 html/form/successful-controls	FAIL
@@ -232,7 +232,7 @@ css/selectors/any-link	PASS
 css/selectors/checked	FAIL
 css/selectors/required	PASS
 css/selectors/placeholder-shown	PASS
-css/selectors/out-of-range	FAIL
+css/selectors/out-of-range	PASS
 css/syntax/recover-declaration	PASS
 css/syntax/comments-between-tokens	FAIL
 css/syntax/escaped-property	FAIL

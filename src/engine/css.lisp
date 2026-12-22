@@ -1449,6 +1449,26 @@
              (:false (return nil)))
         finally (return nil)))
 
+(defun inside-datalist-p (el)
+  "True when EL is a descendant of a datalist."
+  (loop for node = (dom-node-parent el) then (dom-node-parent node)
+        while (dom-element-p node)
+        thereis (string-equal (dom-element-tag node) "datalist")))
+
+(defun control-barred-from-constraint-validation-p (el)
+  "Disabled, immutable, or datalist-hosted controls skip constraint validation."
+  (or (control-disabled-p el)
+      (inside-datalist-p el)
+      (and (string-equal (dom-element-tag el) "input")
+           (input-supports-readonly-p el)
+           (dom-attr el "readonly"))))
+
+(defun control-out-of-range-p (el)
+  "HTML :out-of-range: a candidate whose value is outside its min/max range."
+  (and (dom-element-p el)
+       (not (control-barred-from-constraint-validation-p el))
+       (input-value-out-of-range-p el)))
+
 (defun element-read-write-p (el)
   "HTML :read-write: mutable text controls, and editable hosts that are not inputs."
   (let ((tag (dom-element-tag el)))
@@ -1511,6 +1531,7 @@
       ((equal name "read-write") (element-read-write-p el))
       ((equal name "read-only") (not (element-read-write-p el)))
       ((equal name "placeholder-shown") (placeholder-shown-p el))
+      ((equal name "out-of-range") (control-out-of-range-p el))
       ((equal name "lang")
        (let ((want (string-downcase (or arg ""))))
          (loop for n = el then (dom-node-parent n)

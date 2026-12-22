@@ -1763,6 +1763,52 @@
     (check "a placeholder attribute on a non-control does not match"
            (~ (next-height "<div placeholder=Hint></div>") 9d0))))
 
+(defun test-out-of-range-state ()
+  (flet ((next-height (markup)
+           (let* ((html (format nil "~a<div id=x></div>" markup))
+                  (root (closure.engine:layout-html
+                         html :width 400
+                         :stylesheet "body{margin:0}div{height:9px}:out-of-range + div{height:39px}")))
+             (closure.engine:box-height (closure.engine:find-box root "x")))))
+    (check "a number above max matches :out-of-range"
+           (~ (next-height "<input type=number max=5 value=6>") 39d0))
+    (check "a number equal to min or max stays in range"
+           (and (~ (next-height "<input type=number min=2 max=5 value=2>") 9d0)
+                (~ (next-height "<input type=number min=2 max=5 value=5>") 9d0)))
+    (check "an empty number with min is not out of range"
+           (~ (next-height "<input type=number min=2>") 9d0))
+    (check "an invalid number value is empty and not out of range"
+           (~ (next-height "<input type=number min=2 value=abc>") 9d0))
+    (check "scientific notation compares against a numeric min"
+           (~ (next-height "<input type=number min=1e1 value=9>") 39d0))
+    (check "a number with min greater than max is out of range for any value"
+           (~ (next-height "<input type=number min=10 max=5 value=7>") 39d0))
+    (check "a number without min or max does not match :out-of-range"
+           (~ (next-height "<input type=number value=1>") 9d0))
+    (check "a disabled or readonly out-of-range number does not match"
+           (and (~ (next-height "<input type=number min=2 value=1 disabled>") 9d0)
+                (~ (next-height "<input type=number min=2 value=1 readonly>") 9d0)))
+    (check "a text field ignores min and max for :out-of-range"
+           (~ (next-height "<input min=2 value=1>") 9d0))
+    (check "a range value below min is clamped and stays in range"
+           (~ (next-height "<input type=range min=10 max=20 value=1>") 9d0))
+    (check "a date before min matches :out-of-range"
+           (~ (next-height "<input type=date min=2020-01-02 value=2020-01-01>") 39d0))
+    (check "a five-digit year after a four-digit max matches :out-of-range"
+           (~ (next-height "<input type=date max=9999-12-31 value=10000-01-01>") 39d0))
+    (check "a reversed time range treats midday as out of range and evening as in range"
+           (and (~ (next-height "<input type=time min=22:00 max=02:00 value=12:00>") 39d0)
+                (~ (next-height "<input type=time min=22:00 max=02:00 value=23:30>") 9d0)))
+    (check "a datetime-local with a space separator compares against min"
+           (~ (next-height "<input type=datetime-local min='2020-01-02T00:00' value='2020-01-01 23:59'>") 39d0))
+    (let* ((root (closure.engine:layout-html
+                  "<datalist><input type=number min=2 value=1><div id=x></div></datalist>"
+                  :width 400
+                  :stylesheet "body{margin:0}datalist{display:block}div{height:9px}:out-of-range + div{height:39px}"))
+           (box (closure.engine:find-box root "x")))
+      (check "a number inside a datalist does not match :out-of-range"
+             (and box (~ (closure.engine:box-height box) 9d0))))))
+
 (defun test-inline-image-baseline ()
   (let ((png "/tmp/closure-inline-img.png"))
     (write-solid-png png 8 8 0.8d0 0.1d0 0.1d0)
@@ -9880,6 +9926,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-required-state)
   (test-read-only-state)
   (test-placeholder-shown-state)
+  (test-out-of-range-state)
   (test-external-css)
   (test-link-rel-whitespace)
   (test-link-media)
