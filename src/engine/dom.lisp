@@ -1625,7 +1625,9 @@ When nothing is selected, a single-select uses the first option that is not disa
        (if (select-list-rows el)
            ""
            (let ((hit (select-selected-option el)))
-             (if hit (option-label hit) ""))))
+             (if (and hit (select-shown-node-p hit el))
+                 (option-label hit)
+                 ""))))
       ((string= tag "textarea")
        (if (placeholder-shown-p el)
            (dom-attr el "placeholder")

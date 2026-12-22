@@ -978,6 +978,15 @@ border box and a content-box min-height still adds padding and border."
             (setf content (max content (content-floor min-h)))))
         (setf (box-h box) (+ content extra))))))
 
+(defun select-shown-node-p (node select)
+  "True unless NODE or an ancestor inside SELECT is display:none.
+A hidden option stays in the form, but it does not size or paint the widget."
+  (loop for current = node then (dom-node-parent current)
+        while (and (dom-element-p current) (not (eq current select)))
+        always (let ((style (dom-element-style current)))
+                 (or (null style)
+                     (not (eq (computed-display style) :none))))))
+
 (defun select-choice-width (el style &key indent-groups)
   "Widest option or optgroup label, which is what sets a select's width.
 Indented group options count only for a list select."
@@ -999,14 +1008,16 @@ Indented group options count only for a list select."
                  (when (dom-element-p c)
                    (cond
                      ((string= (dom-element-tag c) "option")
-                      ;; A closed select ignores an option's own text-transform.
-                      (consider (control-shown-text (option-label c) el style)
-                                (computed-font-weight style)
-                                (if (and indent-groups (grouped-option-p c)) 16d0 0d0)))
+                      (when (select-shown-node-p c el)
+                        ;; A closed select ignores an option's own text-transform.
+                        (consider (control-shown-text (option-label c) el style)
+                                  (computed-font-weight style)
+                                  (if (and indent-groups (grouped-option-p c)) 16d0 0d0))))
                      ((string= (dom-element-tag c) "optgroup")
-                      ;; Group labels are bold, which is what widens the control.
-                      (consider (control-shown-text (dom-attr c "label") el style) :bold)
-                      (walk c))
+                      (when (select-shown-node-p c el)
+                        ;; Group labels are bold, which is what widens the control.
+                        (consider (control-shown-text (dom-attr c "label") el style) :bold)
+                        (walk c)))
                      (t (walk c)))))))
       (consider (control-shown-text (control-label el) el style))
       (walk el)

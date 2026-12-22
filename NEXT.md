@@ -745,7 +745,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/wpt/rendering/replaced-elements/the-select-element/select-1-block-size-001.html`: Size a closed select from line-height even when width is specified
 - `html/wpt/rendering/replaced-elements/the-select-element/select-button-min-height-001.html`: Honor min-height on selects and buttons after auto sizing
 - `html/wpt/rendering/replaced-elements/the-select-element/select-display-inline.html`: Keep a display:inline select atomic so transforms apply
+- `html/wpt/rendering/replaced-elements/the-select-element/select-empty.html`: Ignore display:none options when sizing and painting a select
 
 ## Next
 
-1. `html/wpt/rendering/replaced-elements/the-select-element/select-empty.html`
+1. `html/wpt/rendering/replaced-elements/the-select-element/select-text-decoration.html`

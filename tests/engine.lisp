@@ -5823,6 +5823,47 @@ two</xmp><p id='n' style='width:40px'><nobr id='nb'>nobr text</nobr></p>"
                   (< (abs (- g 118)) 16)
                   (< (abs (- b 118)) 16))))))
 
+(defun test-select-empty-hidden-option ()
+  (flet ((box-of (html id)
+           (closure.engine:find-box
+            (closure.engine:layout-html html :width 320 :height 120
+                                       :stylesheet "body{margin:0}")
+            id)))
+    (let* ((empty-drop (box-of "<select id='s'></select>" "s"))
+           (hidden-drop (box-of
+                         "<select id='s'><option style='display:none'>very wide hidden label</option></select>"
+                         "s"))
+           (empty-list (box-of "<select id='s' size='3'></select>" "s"))
+           (hidden-list (box-of
+                         "<select id='s' size='3'><optgroup style='display:none' label='very wide hidden group'><option>very wide hidden label</option></optgroup></select>"
+                         "s"))
+           (visible-list (box-of
+                          "<select id='s' size='3'><option style='display:none'>very wide hidden label</option><option>A</option></select>"
+                          "s"))
+           (plain-list (box-of
+                        "<select id='s' size='3'><option>A</option></select>"
+                        "s"))
+           (hidden-el (closure.engine::box-element hidden-drop)))
+      (check "a dropdown ignores a display:none option when choosing its width"
+             (and empty-drop hidden-drop
+                  (~ (closure.engine:box-width empty-drop)
+                     (closure.engine:box-width hidden-drop) 0.5d0)))
+      (check "a list select ignores a display:none optgroup when choosing its width"
+             (and empty-list hidden-list
+                  (~ (closure.engine:box-width empty-list)
+                     (closure.engine:box-width hidden-list) 0.5d0)
+                  (~ (closure.engine:box-height empty-list)
+                     (closure.engine:box-height hidden-list) 0.5d0)))
+      (check "a visible option still sizes a list after a hidden wider option"
+             (and visible-list plain-list
+                  (~ (closure.engine:box-width visible-list)
+                     (closure.engine:box-width plain-list) 0.5d0)))
+      (check "a hidden option remains the submitted value of an otherwise empty dropdown"
+             (and hidden-el
+                  (equal "very wide hidden label"
+                         (closure.engine::form-control-value hidden-el))
+                  (equal "" (closure.engine::control-label hidden-el)))))))
+
 (defun test-select-sizing-blank-option ()
   (let* ((wide (closure.engine:layout-html
                 "<select id='w'><option>some wide option</option></select>"
@@ -12903,6 +12944,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-password-paint)
   (test-image-input)
   (test-select-list)
+  (test-select-empty-hidden-option)
   (test-select-sizing-blank-option)
   (test-select-line-height-block-size)
   (test-select-button-min-height)
