@@ -4212,12 +4212,21 @@ author font-size still wins."
                    (setf (dom-element-after-style el)
                          (cascade-element el rules nil "after" st))
                    (when (string-equal (dom-element-tag el) "details")
-                     (let ((content-style (cascade-element el rules nil "details-content" st)))
+                     (let* ((content-style (cascade-element el rules nil "details-content" st))
+                            (before (cascade-element el rules nil "details-content::before"
+                                                     content-style))
+                            (after (cascade-element el rules nil "details-content::after"
+                                                    content-style))
+                            (box (or (dom-element-details-content-box el)
+                                     (make-dom-element :tag "::details-content"))))
                        (setf (dom-element-details-content-style el) content-style)
-                       (setf (dom-element-details-content-before-style el)
-                             (cascade-element el rules nil "details-content::before" content-style))
-                       (setf (dom-element-details-content-after-style el)
-                             (cascade-element el rules nil "details-content::after" content-style))))
+                       (setf (dom-element-details-content-before-style el) before)
+                       (setf (dom-element-details-content-after-style el) after)
+                       (setf (dom-node-parent box) el
+                             (dom-element-style box) content-style
+                             (dom-element-before-style box) before
+                             (dom-element-after-style box) after
+                             (dom-element-details-content-box el) box)))
                    (setf (dom-element-first-letter-style el)
                          (when (first-letter-rule-p el rules)
                            (cascade-element el rules nil "first-letter" st)))

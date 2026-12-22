@@ -2896,6 +2896,56 @@
                 (~ (closure.engine:box-y h)
                    (+ (closure.engine:box-y e) 76d0))))))
 
+(defun test-details-flex-content-box ()
+  (let* ((root (closure.engine:layout-html
+                "<style>
+                   details { display:flex; flex-direction:column; gap:20px; }
+                   details::details-content { padding-top:8px; }
+                 </style>
+                 <details id='col' open>
+                   <summary id='sum'>S</summary>
+                   <div id='body'>C</div>
+                 </details>
+                 <details id='shut'>
+                   <summary id='closed'>S</summary>
+                   <div id='hidden'>C</div>
+                 </details>"
+                :width 400 :height 120
+                :stylesheet "body{margin:0} div{margin:0}"))
+         (summary (closure.engine:find-box root "sum"))
+         (body (closure.engine:find-box root "body"))
+         (closed (closure.engine:find-box root "closed"))
+         (hidden (closure.engine:find-box root "hidden")))
+    (check "a column flex details separates the summary from ::details-content by the gap"
+           (and summary body
+                (~ (closure.engine:box-y body)
+                   (+ (closure.engine:box-y summary)
+                      (closure.engine:box-height summary)
+                      20d0 8d0)
+                   2d0)))
+    (check "a closed flex details keeps the content box out of layout"
+           (and closed (null hidden))))
+  (let* ((root (closure.engine:layout-html
+                "<style>
+                   details { display:flex; flex-direction:column; gap:12px; }
+                   details::details-content { display:contents; }
+                 </style>
+                 <details id='flat' open>
+                   <summary id='label'>S</summary>
+                   <div id='item'>C</div>
+                 </details>"
+                :width 300 :height 80
+                :stylesheet "body{margin:0} div{margin:0}"))
+         (summary (closure.engine:find-box root "label"))
+         (item (closure.engine:find-box root "item")))
+    (check "display:contents lets the details body keep the column flex gap"
+           (and summary item
+                (~ (closure.engine:box-y item)
+                   (+ (closure.engine:box-y summary)
+                      (closure.engine:box-height summary)
+                      12d0)
+                   2d0)))))
+
 (defun test-details-group-insertion ()
   (let ((root (closure.engine:layout-html
                "<div id=slot></div>
@@ -13377,6 +13427,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-details-no-summary)
   (test-details-content-pseudo-attr)
   (test-details-subgrid-display-contents)
+  (test-details-flex-content-box)
   (test-details-hidden-first-summary)
   (test-details-direct-summary-marker)
   (test-details-group-insertion)

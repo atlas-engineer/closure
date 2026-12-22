@@ -69,15 +69,45 @@ is 19.92, and Chromium lays that out as 19.90625."
                   (string-equal (dom-element-tag child) "summary")))
            (dom-node-children element)))
 
+(defun details-content-pseudo-p (element)
+  (and (dom-element-p element)
+       (string= (dom-element-tag element) "::details-content")))
+
+(defun details-content-display (element)
+  (let ((style (dom-element-details-content-style element)))
+    (if style (computed-display style) :block)))
+
+(defun details-content-nodes (element)
+  "Rendered details children other than the first summary."
+  (let ((summary (details-summary element)))
+    (remove summary (rendered-children element))))
+
 (defun flow-children (element)
   ;; Media, canvas, progress, and meter fallback stay in the DOM but never participate in layout.
   (when (member (dom-element-tag element) '("audio" "video" "canvas" "progress" "meter") :test #'string=)
     (return-from flow-children nil))
+  (when (details-content-pseudo-p element)
+    (let ((details (dom-node-parent element)))
+      (return-from flow-children
+        (if (and (dom-element-p details)
+                 (string-equal (dom-element-tag details) "details")
+                 (dom-attr details "open"))
+            (details-content-nodes details)
+            nil))))
   ;; Select the first direct summary before filtering or flattening CSS boxes.
-  (if (and (string-equal (dom-element-tag element) "details")
-           (not (dom-attr element "open")))
+  (if (string-equal (dom-element-tag element) "details")
       (let ((summary (details-summary element)))
-        (when summary (list summary)))
+        (cond
+          ((not (dom-attr element "open"))
+           (when summary (list summary)))
+          ((eq (details-content-display element) :none)
+           (when summary (list summary)))
+          ((eq (details-content-display element) :contents)
+           (rendered-children element))
+          (t
+           (append (when summary (list summary))
+                   (let ((box (dom-element-details-content-box element)))
+                     (when box (list box)))))))
       (rendered-children element)))
 
 (defun hidden-until-found-p (element)
@@ -120,7 +150,9 @@ NIL when the control still paints as a replaced image or a broken-image box."
                            (dom-attr element "open")))
         (summary (and (string-equal (dom-element-tag element) "details")
                       (details-summary element)))
-        (content-started nil))
+        (content-started nil)
+        (content-display (and (string-equal (dom-element-tag element) "details")
+                              (details-content-display element))))
     (labels ((add-generated (text style)
                (when (and text (not (string= text "")))
                  (push (list :gen text style) out)))
@@ -140,24 +172,36 @@ NIL when the control still paints as a replaced image or a broken-image box."
                   (generated-text (dom-element-details-content-before-style element) element
                                   :resolve-attr t)
                   (dom-element-details-content-before-style element)))))
-      (add-generated (generated-text (dom-element-before-style element) element)
-                     (dom-element-before-style element))
-      (if details-open
-          (dolist (c (flow-children element))
-            (if (and summary (eq c summary))
-                (walk (list c))
-                (progn
-                  (start-details-content)
-                  (walk (list c)))))
-          (walk (flow-children element)))
-      (when details-open
-        (start-details-content)
-        (add-generated
-         (generated-text (dom-element-details-content-after-style element) element
-                         :resolve-attr t)
-         (dom-element-details-content-after-style element)))
-      (add-generated (generated-text (dom-element-after-style element) element)
-                     (dom-element-after-style element))
+      (cond
+        ((details-content-pseudo-p element)
+         (let ((details (dom-node-parent element)))
+           (add-generated
+            (generated-text (dom-element-before-style element) details :resolve-attr t)
+            (dom-element-before-style element))
+           (walk (flow-children element))
+           (add-generated
+            (generated-text (dom-element-after-style element) details :resolve-attr t)
+            (dom-element-after-style element))))
+        (t
+         (add-generated (generated-text (dom-element-before-style element) element)
+                        (dom-element-before-style element))
+         (cond
+           ((and details-open (eq content-display :contents))
+            (dolist (c (flow-children element))
+              (if (and summary (eq c summary))
+                  (walk (list c))
+                  (progn
+                    (start-details-content)
+                    (walk (list c)))))
+            (start-details-content)
+            (add-generated
+             (generated-text (dom-element-details-content-after-style element) element
+                             :resolve-attr t)
+             (dom-element-details-content-after-style element)))
+           (t
+            (walk (flow-children element))))
+         (add-generated (generated-text (dom-element-after-style element) element)
+                        (dom-element-after-style element))))
       (nreverse out))))
 
 (defun object-fallback-p (el)

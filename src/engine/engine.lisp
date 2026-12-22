@@ -85,6 +85,7 @@ script element after style and layout. Left unset until that engine exists.")
    details > summary:first-of-type {
      display: list-item; list-style-type: disclosure-closed; list-style-position: inside; }
    details[open] > summary:first-of-type { list-style-type: disclosure-open; }
+   details::details-content { display: block; }
    search { display: block; }
    output { display: inline; }
    datalist { display: none; }

@@ -23,6 +23,7 @@
   details-content-style
   details-content-before-style
   details-content-after-style
+  details-content-box
   shadow-root)
 
 (defstruct (dom-text (:include dom-node))
