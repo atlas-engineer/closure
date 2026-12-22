@@ -876,55 +876,88 @@ Returns the lines and, for each line, the paragraph it came from."
                 (push para owners))))
           (values (nreverse lines) (nreverse owners))))))
 
+(defun inline-align-offset (style avail used)
+  "How far to shift a run of USED width inside AVAIL for STYLE's text-align."
+  (let* ((align (computed-text-align style))
+         (rtl (eq (computed-direction style) :rtl))
+         (slack (max 0d0 (- avail used))))
+    (cond
+      ((eq align :center) (/ slack 2d0))
+      ((or (eq align :right)
+           (and (eq align :end) (not rtl))
+           (and (eq align :start) rtl))
+       slack)
+      (t 0d0))))
+
 (defun paint-control (cr box)
   "Draw the value of an input, select, or textarea. Buttons paint their own text."
   (let* ((el (box-element box))
          (st (box-style box))
+         (placeholder (and el (placeholder-shown-p el)))
+         (pst (and placeholder el (dom-element-placeholder-style el)))
+         (use (or pst st))
          (raw (and el (control-label el)))
-         (label (and raw (transform-text raw (computed-text-transform st)))))
-    (when (and st label (plusp (length label)))
+         (label (and raw use (transform-text raw (computed-text-transform use)))))
+    (when (and use label (plusp (length label)))
       (multiple-value-bind (bt br bb bl) (border4 st)
         (multiple-value-bind (pt pr pb pl) (pad4 st (box-w box))
-          (set-color cr (if (placeholder-shown-p el)
-                            (color-bytes 117 117 117)
-                            (computed-color st)))
-          (select-cairo-font cr
-                            (cairo-family (computed-font-family st))
-                            (cairo-slant (computed-font-style st))
-                            (cairo-weight (computed-font-weight st))
-                            (computed-font-size st))
-          (if (string= (dom-element-tag el) "textarea")
-              (let* ((x0 (+ (box-x box) bl pl))
-                     (y0 (+ (box-y box) bt pt))
-                     (cw (max 1d0 (- (box-w box) bl br pl pr)))
-                     (ch (max 1d0 (- (box-h box) bt bb pt pb)))
-                     (lh (used-line-height st))
-                     (ascent (font-ascent (computed-font-size st)
-                                          (computed-font-family st)
-                                          (computed-font-weight st)
-                                          (computed-font-style st)))
-                     (lines nil)
-                     (paras nil))
-                (multiple-value-setq (lines paras) (wrap-field-lines label st cw))
-                (cairo-save cr)
-                (cairo-rectangle cr x0 y0 cw ch)
-                (cairo-clip cr)
-                (loop for line in lines
-                      for para in paras
-                      for i from 0
-                      for shown = (bidi-visual-text
-                                   line (field-paragraph-level st para))
-                      do (cairo-move-to cr x0 (+ y0 ascent (* (float i 1d0) lh)))
-                         (cairo-show-text cr shown))
-                (cairo-restore cr))
-              (progn
-                (cairo-move-to cr (+ (box-x box) bl pl)
-                               (+ (box-y box) bt pt
-                                  (font-ascent (computed-font-size st)
-                                               (computed-font-family st)
-                                               (computed-font-weight st)
-                                               (computed-font-style st))))
-                (cairo-show-text cr label))))))))
+          (let ((cw (max 1d0 (- (box-w box) bl br pl pr))))
+            (set-color cr (if placeholder
+                              (if pst
+                                  (computed-color pst)
+                                  (color-bytes 117 117 117))
+                              (computed-color st))
+                       (if (and placeholder pst)
+                           (computed-opacity pst)
+                           1d0))
+            (select-cairo-font cr
+                              (cairo-family (computed-font-family use))
+                              (cairo-slant (computed-font-style use))
+                              (cairo-weight (computed-font-weight use))
+                              (computed-font-size use))
+            (if (string= (dom-element-tag el) "textarea")
+                (let* ((x0 (+ (box-x box) bl pl))
+                       (y0 (+ (box-y box) bt pt))
+                       (ch (max 1d0 (- (box-h box) bt bb pt pb)))
+                       (lh (used-line-height use))
+                       (ascent (font-ascent (computed-font-size use)
+                                            (computed-font-family use)
+                                            (computed-font-weight use)
+                                            (computed-font-style use)))
+                       (lines nil)
+                       (paras nil))
+                  (multiple-value-setq (lines paras) (wrap-field-lines label use cw))
+                  (cairo-save cr)
+                  (cairo-rectangle cr x0 y0 cw ch)
+                  (cairo-clip cr)
+                  (loop for line in lines
+                        for para in paras
+                        for i from 0
+                        for shown = (bidi-visual-text
+                                     line (field-paragraph-level use para))
+                        for adv = (text-advance shown
+                                                (computed-font-size use)
+                                                (computed-font-family use)
+                                                (computed-font-weight use)
+                                                (computed-font-style use))
+                        do (cairo-move-to cr
+                                          (+ x0 (inline-align-offset use cw adv))
+                                          (+ y0 ascent (* (float i 1d0) lh)))
+                           (cairo-show-text cr shown))
+                  (cairo-restore cr))
+                (let* ((adv (text-advance label
+                                          (computed-font-size use)
+                                          (computed-font-family use)
+                                          (computed-font-weight use)
+                                          (computed-font-style use)))
+                       (x0 (+ (box-x box) bl pl (inline-align-offset use cw adv))))
+                  (cairo-move-to cr x0
+                                 (+ (box-y box) bt pt
+                                    (font-ascent (computed-font-size use)
+                                                 (computed-font-family use)
+                                                 (computed-font-weight use)
+                                                 (computed-font-style use))))
+                  (cairo-show-text cr label)))))))))
 
 (defun paint-password (cr box)
   "One disc per character. Chromium's mask is 0.35em apart and sits above the baseline."

@@ -10828,6 +10828,76 @@ mono two</pre>")
         (check "an empty textarea paints its placeholder gray"
                (gray-ink c))))))
 
+(defun test-number-placeholder-align ()
+  (let* ((html "<input id='n' type='number' placeholder='0' style='color:black;text-align:right'>
+                <style>input::placeholder{color:inherit;opacity:1}</style>
+                <input id='v' type='number' value='0' style='color:black;text-align:right'>
+                <input id='l' type='number' placeholder='0' style='color:black'>
+                <input id='c' placeholder='Hi' style='color:black;text-align:center;width:160px'>
+                <input id='r' placeholder='Hint' style='color:black'>
+                <style>#r::placeholder{color:#c00;opacity:1}</style>")
+         (path "/tmp/closure-engine-number-placeholder-align.png")
+         (root (closure.engine:render-html html :width 220 :height 160
+                                          :stylesheet "body{margin:0}"
+                                          :output path)))
+    (labels ((ink-span (box pred)
+               (when box
+                 (let ((minx nil) (maxx nil))
+                   (loop for y from (round (+ (closure.engine:box-y box) 2d0))
+                           below (round (+ (closure.engine:box-y box)
+                                           (closure.engine:box-height box) -2d0))
+                         do (loop for x from (round (+ (closure.engine:box-x box) 2d0))
+                                    below (round (+ (closure.engine:box-x box)
+                                                    (closure.engine:box-width box) -2d0))
+                                  do (multiple-value-bind (r g b)
+                                         (png-rgb path x y)
+                                       (when (funcall pred r g b)
+                                         (setf minx (if minx (min minx x) x)
+                                               maxx (if maxx (max maxx x) x))))))
+                   (when minx (list minx maxx)))))
+             (dark (r g b) (< (+ r g b) 80))
+             (ink (r g b) (< (+ r g b) 700))
+             (red (r g b) (and (> r 160) (< g 80) (< b 80))))
+      (let* ((n (closure.engine:find-box root "n"))
+             (v (closure.engine:find-box root "v"))
+             (l (closure.engine:find-box root "l"))
+             (c (closure.engine:find-box root "c"))
+             (r (closure.engine:find-box root "r"))
+             (ns (ink-span n #'dark))
+             (vs (ink-span v #'dark))
+             (ls (ink-span l #'dark))
+             (cs (ink-span c #'ink))
+             (rs (ink-span r #'red))
+             (mid (lambda (box) (+ (closure.engine:box-x box)
+                                   (/ (closure.engine:box-width box) 2d0)))))
+        (check "aligned number fields" (and n v l c r ns vs ls cs rs))
+        (check "a right-aligned number placeholder sits on the right"
+               (and ns (> (first ns) (funcall mid n))))
+        (check "a right-aligned number value sits on the right"
+               (and vs (> (first vs) (funcall mid v))))
+        (check "a start-aligned number placeholder stays on the left"
+               (and ls (< (second ls) (funcall mid l))))
+        (check "a centered text placeholder sits near the middle"
+               (and cs
+                    (< (first cs) (funcall mid c))
+                    (> (second cs) (funcall mid c))))
+        (check "an author ::placeholder color paints the hint"
+               (and rs (< (second rs) (funcall mid r)))))))
+  (let* ((root (closure.engine:layout-html
+                "<input id='auto' dir='auto' value='אבג'><style>#ph::placeholder{direction:rtl}</style><input id='ph' placeholder='Hint'>"
+                :width 200 :height 40))
+         (auto (closure.engine:find-box root "auto"))
+         (ph (closure.engine:find-box root "ph")))
+    (check "dir=auto on an input follows the first strong character of its value"
+           (and auto
+                (eq (closure.engine::computed-direction (closure.engine::box-style auto)) :rtl)))
+    (check "::placeholder cannot change the field direction"
+           (and ph
+                (eq (closure.engine::computed-direction
+                     (closure.engine::dom-element-placeholder-style
+                      (closure.engine::box-element ph)))
+                    :ltr)))))
+
 (defun test-disabled ()
   (let* ((html "<button id='a' disabled>OK</button><button id='b'>OK</button><input id='c' disabled value='Hi'><input id='d' disabled value='Hi' style='color:#c00'>")
          (path "/tmp/closure-engine-disabled.png")
@@ -12535,6 +12605,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-input-size)
   (test-textarea-size)
   (test-placeholder)
+  (test-number-placeholder-align)
   (test-disabled)
   (test-dir-attr)
   (test-bdi-direction)

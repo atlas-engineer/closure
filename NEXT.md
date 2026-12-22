@@ -740,7 +740,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/wpt/rendering/replaced-elements/attributes-for-embedded-content-and-images/input-align-right-1.html`: Give a missing image button a broken-image box and float align=right
 - `html/wpt/rendering/replaced-elements/attributes-for-embedded-content-and-images/input-border-radius.html`: Round uniform solid borders on inputs with border-radius
 - `html/wpt/rendering/replaced-elements/attributes-for-embedded-content-and-images/input-image-inline-alt.html`: Flow missing image-button alt text with the inline display
+- `html/wpt/rendering/replaced-elements/attributes-for-embedded-content-and-images/number-placeholder-right-aligned.html`: Right-align number input placeholders with text-align
 
 ## Next
 
-1. `html/wpt/rendering/replaced-elements/attributes-for-embedded-content-and-images/number-placeholder-right-aligned.html`
+1. `html/wpt/rendering/replaced-elements/the-select-element/customizable-select/min-size-empty-001-ref.html`

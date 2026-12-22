@@ -140,7 +140,8 @@ script element after style and layout. Left unset until that engine exists.")
      border-bottom-color: rgba(118, 118, 118, 0.3);
      border-left-color: rgba(118, 118, 118, 0.3);
    }
-   select:disabled { color: rgb(128, 128, 128); background-color: #efefef; opacity: 0.7; }")
+   select:disabled { color: rgb(128, 128, 128); background-color: #efefef; opacity: 0.7; }
+   input::placeholder, textarea::placeholder { color: #757575; }")
 
 (defun collect-rules (sheets)
   (let ((rules nil)

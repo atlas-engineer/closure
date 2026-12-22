@@ -9,6 +9,10 @@
 (defvar *root-font-size* 16d0)
 (defvar *match-states* nil "Element -> list of active pseudo-classes (\"hover\").")
 (defvar *cascade-element* nil)
+(defvar *cascade-pseudo* nil
+  "Pseudo-element name while CASCADE-ELEMENT is styling one, otherwise NIL.")
+(defvar *cascade-origin-style* nil
+  "Originating element's computed style while a pseudo-element is cascaded.")
 
 (defstruct tok kind text number unit)
 
@@ -1914,7 +1918,7 @@ Return a color list, or NIL when the value is rejected."
                            (when (plusp depth) (incf i)))
                          (setf arg (trim-ws (subseq string s i)))
                          (when (and (< i n) (char= (char string i) #\))) (incf i))))
-                     (when (or element (member name '("before" "after" "first-line" "first-letter") :test #'string=))
+                     (when (or element (member name '("before" "after" "first-line" "first-letter" "placeholder") :test #'string=))
                        (setf (sel-pseudo-element comp) name)
                        (when arg (push (cons name arg) (sel-pseudos comp))))
                      (unless (and (sel-pseudo-element comp) (equal (sel-pseudo-element comp) name) (null arg))
@@ -1975,7 +1979,7 @@ Return a color list, or NIL when the value is rejected."
                (incf ids (first s))
                (incf classes (second s))
                (incf types (third s))))
-            ((member (car ps) '("before" "after" "first-line" "first-letter") :test #'equal))
+            ((member (car ps) '("before" "after" "first-line" "first-letter" "placeholder") :test #'equal))
             (t (incf classes)))))
       (list ids classes types))))
 
@@ -2322,7 +2326,7 @@ with no failing candidate. Barred controls and ordinary elements match neither."
                                           ranges)
                                    (some (lambda (want) (lang-range-match-p want lang))
                                          ranges)))))))
-      ((member name '("before" "after" "first-line" "first-letter") :test #'equal) t)
+      ((member name '("before" "after" "first-line" "first-letter" "placeholder") :test #'equal) t)
       (t t))))
 
 (defun compound-match (comp el pseudo)
@@ -2848,21 +2852,28 @@ with no failing candidate. Barred controls and ordinary elements match neither."
     (cond ((member dir '("ltr" "rtl" "auto") :test #'equal) dir)
           ((string-equal (dom-element-tag element) "bdi") "auto"))))
 
+(defun first-strong-direction (text)
+  "ltr or rtl from the first strong character in TEXT, or NIL."
+  (loop for ch across (or text "")
+        thereis (case (sb-unicode:bidi-class ch)
+                  (:l "ltr")
+                  ((:r :al) "rtl"))))
+
 (defun html-auto-direction (element)
-  "Find the first strong character outside descendants with their own direction."
-  (labels ((scan (node)
-             (cond ((dom-text-p node)
-                    (loop for ch across (dom-text-text node)
-                          thereis (case (sb-unicode:bidi-class ch)
-                                    (:l "ltr")
-                                    ((:r :al) "rtl"))))
-                   ((and (dom-element-p node)
-                         (not (html-dir-state node))
-                         (not (member (dom-element-tag node)
-                                      '("script" "style" "textarea" "template")
-                                      :test #'string-equal)))
-                    (some #'scan (dom-node-children node))))))
-    (some #'scan (dom-node-children element))))
+  "Find the first strong character outside descendants with their own direction.
+An input has no text children, so dir=auto uses the first strong character of its value."
+  (if (string-equal (dom-element-tag element) "input")
+      (first-strong-direction (form-control-value element))
+      (labels ((scan (node)
+                 (cond ((dom-text-p node)
+                        (first-strong-direction (dom-text-text node)))
+                       ((and (dom-element-p node)
+                             (not (html-dir-state node))
+                             (not (member (dom-element-tag node)
+                                          '("script" "style" "textarea" "template")
+                                          :test #'string-equal)))
+                        (some #'scan (dom-node-children node))))))
+        (some #'scan (dom-node-children element)))))
 
 (defun matching-longhands (element rules pseudo inline-decls)
   (let ((found nil))
@@ -3534,9 +3545,14 @@ percent. A leading plus is not a dimension, and trailing junk is ignored."
                           (member prop *inherited-properties*)))))
     (cond
       (inherit
+       ;; A pseudo-element inherits from its originating element, not from
+       ;; that element's parent. ::placeholder { color: inherit } is the
+       ;; field's color.
        (let* ((el *cascade-element*)
-              (parent (and el (dom-node-parent el)))
-              (ps (and (dom-element-p parent) (dom-element-style parent))))
+              (ps (if *cascade-pseudo*
+                      *cascade-origin-style*
+                      (let ((parent (and el (dom-node-parent el))))
+                        (and (dom-element-p parent) (dom-element-style parent))))))
          (when ps
            (let ((value (computed-longhand ps prop)))
              (when value
@@ -3878,6 +3894,8 @@ author font-size still wins."
 
 (defun cascade-element (element rules &optional inline-decls pseudo parent-style)
   (let* ((*cascade-element* element)
+         (*cascade-pseudo* pseudo)
+         (*cascade-origin-style* (and pseudo parent-style))
          (style (inherit-computed parent-style))
          (previous (dom-element-style element))
          (reset nil))
@@ -4044,6 +4062,14 @@ author font-size still wins."
                    (setf (dom-element-first-letter-style el)
                          (when (first-letter-rule-p el rules)
                            (cascade-element el rules nil "first-letter" st)))
+                   (setf (dom-element-placeholder-style el)
+                         (when (member (dom-element-tag el) '("input" "textarea")
+                                       :test #'string-equal)
+                           (let ((pst (cascade-element el rules nil "placeholder" st)))
+                             ;; ::placeholder cannot change direction or writing mode.
+                             (setf (computed-direction pst) (computed-direction st)
+                                   (computed-writing-mode pst) (computed-writing-mode st))
+                             pst)))
                    (dolist (c (element-children el))
                      (walk c st))
                    (let ((shadow (dom-element-shadow-root el)))

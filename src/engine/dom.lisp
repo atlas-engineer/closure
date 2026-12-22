@@ -19,6 +19,7 @@
   before-style
   after-style
   first-letter-style
+  placeholder-style
   shadow-root)
 
 (defstruct (dom-text (:include dom-node))
