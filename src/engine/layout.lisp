@@ -62,8 +62,8 @@ is 19.92, and Chromium lays that out as 19.90625."
            (dom-node-children element)))
 
 (defun flow-children (element)
-  ;; Audio fallback stays in the DOM but never participates in layout.
-  (when (string= (dom-element-tag element) "audio")
+  ;; Media fallback stays in the DOM but never participates in layout.
+  (when (member (dom-element-tag element) '("audio" "video") :test #'string=)
     (return-from flow-children nil))
   ;; Select the first direct summary before filtering or flattening CSS boxes.
   (if (and (string-equal (dom-element-tag element) "details")

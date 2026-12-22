@@ -1817,6 +1817,18 @@
       (check "object-fit contain leaves the sides empty"
              (and (> r 250) (> g 250) (> b 250))))))
 
+(defun test-video-fallback ()
+  (let ((root (closure.engine:layout-html
+               "<video id='player' controls><button id='fallback'>Play</button></video>
+                <video style='display:contents'><button id='flat'>Play</button></video>
+                <button id='after'>Next</button>")))
+    (check "an inline video with controls suppresses nested fallback boxes"
+           (and (closure.engine:find-box root "player")
+                (null (closure.engine:find-box root "fallback"))))
+    (check "display:contents does not expose video fallback or hide following siblings"
+           (and (null (closure.engine:find-box root "flat"))
+                (closure.engine:find-box root "after")))))
+
 (defun test-object-image ()
   (let* ((out "/tmp/closure-engine-object-image.png")
          (root (closure.engine:render-html
@@ -9533,6 +9545,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-picture-source)
   (test-picture-source-type-parameters)
   (test-video-poster)
+  (test-video-fallback)
   (test-object-image)
   (test-nested-object-fallback)
   (test-audio-control-parts)

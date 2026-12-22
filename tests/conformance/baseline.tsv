@@ -107,8 +107,8 @@ html/audio/controls	PASS
 html/map	PASS
 html/object/fallback	PASS
 html/object/unsupported	PASS
-html/video	FAIL
-html/track	FAIL
+html/video	PASS
+html/track	PASS
 html/canvas	FAIL
 html/canvas/default-size	PASS
 html/table	PASS

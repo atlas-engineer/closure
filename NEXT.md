@@ -656,7 +656,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/img/broken-alt`: Size images with unresolved sources from their alt text
 - `html/area/hit`: Hit-test image map areas in document order using image-relative coordinates
 - `html/audio/controls`: Exclude audio fallback content from layout
+- `html/video`: Suppress video fallback content during layout
 
 ## Next
 
-1. `html/video`
+1. `html/canvas`
