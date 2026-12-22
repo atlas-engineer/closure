@@ -5791,12 +5791,23 @@ widths are kept. Columns without one share what remains."
                   (translate-box k shift 0d0))))
             box)))))))
 
+(defun frameset-border-off-p (raw)
+  "True when a frameset frameborder value turns the border off."
+  (let ((s (string-downcase (string-trim '(#\space #\newline #\tab #\return) (or raw "")))))
+    (or (string= s "0") (string= s "no"))))
+
 (defun frameset-gap (el)
-  "The default frameset border is 6px. border=0 removes the gap."
-  (let ((raw (and (dom-element-p el) (dom-attr el "border"))))
-    (if (or (null raw) (zerop (length (string-trim '(#\space #\newline #\tab) raw))))
-        6d0
-        (float (or (ignore-errors (parse-integer raw :junk-allowed t)) 0) 1d0))))
+  "The default frameset border is 6px. border=0 or frameborder=0 removes the gap."
+  (cond
+    ((not (dom-element-p el)) 6d0)
+    ((let ((fb (dom-attr el "frameborder")))
+       (and fb (frameset-border-off-p fb)))
+     0d0)
+    (t
+     (let ((raw (dom-attr el "border")))
+       (if (or (null raw) (zerop (length (string-trim '(#\space #\newline #\tab) raw))))
+           6d0
+           (float (or (ignore-errors (parse-integer raw :junk-allowed t)) 0) 1d0))))))
 
 (defun frameset-track-specs (raw)
   "cols or rows: pixels, a percentage, or a star weight."

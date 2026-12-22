@@ -5222,6 +5222,63 @@ b</div>"
                 (~ (closure.engine:box-y r2) 80d0)
                 (~ (closure.engine:box-height r2) 320d0)))))
 
+(defun test-frameset-large-cols ()
+  (let ((green "/tmp/closure-engine-large-cols-green.html")
+        (red "/tmp/closure-engine-large-cols-red.html")
+        (page "/tmp/closure-engine-large-cols.html")
+        (out "/tmp/closure-engine-large-cols.png")
+        (canvas "/tmp/closure-engine-body-canvas.png"))
+    (with-open-file (s green :direction :output :if-exists :supersede
+                             :if-does-not-exist :create)
+      (write-string "<style>body{background:green}</style>" s))
+    (with-open-file (s red :direction :output :if-exists :supersede
+                           :if-does-not-exist :create)
+      (write-string "<style>body{background:red}</style>" s))
+    (let* ((html "<frameset cols='4294967227%,*' frameborder='0'><frame id='a' src='closure-engine-large-cols-green.html'></frame><frame id='b' src='closure-engine-large-cols-red.html'></frame></frameset>")
+           (root (closure.engine:layout-html html :width 800 :height 600))
+           (a (closure.engine:find-box root "a"))
+           (b (closure.engine:find-box root "b"))
+           (rows (closure.engine:layout-html
+                  "<frameset rows='4294967227%,*' frameborder='no'><frame id='a'></frame><frame id='b'></frame></frameset>"
+                  :width 400 :height 300))
+           (ra (closure.engine:find-box rows "a"))
+           (rb (closure.engine:find-box rows "b")))
+      (check "large frameset cols boxes" (and a b ra rb))
+      (check "a huge percentage column fills the frameset and collapses the next column"
+             (and a b
+                  (~ (closure.engine:box-width a) 800d0)
+                  (~ (closure.engine:box-height a) 600d0)
+                  (~ (closure.engine:box-x b) 800d0)
+                  (~ (closure.engine:box-width b) 0d0)))
+      (check "a huge percentage row fills the frameset when frameborder is no"
+             (and ra rb
+                  (~ (closure.engine:box-height ra) 300d0)
+                  (~ (closure.engine:box-y rb) 300d0)
+                  (~ (closure.engine:box-height rb) 0d0))))
+    (closure.engine:render-html
+     "<style>body{background:green}</style>"
+     :width 80 :height 40 :output canvas)
+    (multiple-value-bind (r g b) (png-rgb canvas 70 30)
+      (check "an empty body background fills the viewport"
+             (and (< r 40) (> g 80) (< b 40))))
+    (closure.engine:render-html
+     "<style>html{contain:paint}body{background:green}</style><body>x</body>"
+     :width 80 :height 40 :output canvas)
+    (multiple-value-bind (r g b) (png-rgb canvas 70 30)
+      (check "a contained root does not propagate the body background"
+             (and (> r 240) (> g 240) (> b 240))))
+    (with-open-file (s page :direction :output :if-exists :supersede
+                            :if-does-not-exist :create)
+      (write-string "<frameset cols='4294967227%,*' frameborder='0'><frame src='closure-engine-large-cols-green.html'></frame><frame src='closure-engine-large-cols-red.html'></frame></frameset>" s))
+    (closure.engine:render-html
+     (uiop:read-file-string page)
+     :width 800 :height 600
+     :base "file:///tmp/closure-engine-large-cols.html"
+     :output out)
+    (multiple-value-bind (r g b) (png-rgb out 790 20)
+      (check "the overflowing first frame paints across the viewport"
+             (and (< r 40) (> g 80) (< b 40))))))
+
 (defun test-embed-paint ()
   (let ((path "/tmp/closure-engine-embed.png"))
     (closure.engine:render-html
@@ -12424,6 +12481,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-table-direction)
   (test-table-block-row-height)
   (test-frameset)
+  (test-frameset-large-cols)
   (test-embed-paint)
   (test-embed-size)
   (test-obsolete-tail)

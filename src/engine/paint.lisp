@@ -2090,6 +2090,44 @@ An author margin in the framed document still wins."
       (w (format nil "body{margin-left:~Dpx;margin-right:~Dpx}" w w))
       (h (format nil "body{margin-top:~Dpx;margin-bottom:~Dpx}" h h)))))
 
+(defun canvas-color-p (color)
+  "True when COLOR is a usable canvas background rather than missing or transparent."
+  (and (consp color)
+       (numberp (car color))
+       (> (or (fourth color) 1d0) 0d0)))
+
+(defun document-body-box (root)
+  (find-if (lambda (box)
+             (and (box-tag box) (string-equal (box-tag box) "body")))
+           (and root (box-children root))))
+
+(defun contained-canvas-p (style)
+  "A contained html or body element does not propagate its background to the canvas."
+  (let ((tokens (contain-tokens style)))
+    (and tokens (not (every (lambda (token) (string= token "none")) tokens)))))
+
+(defun canvas-background (root)
+  "Viewport background. The html background wins; otherwise the body background propagates."
+  (let* ((html-style (and root (box-style root)))
+         (html-bg (and html-style (computed-background html-style))))
+    (cond
+      ((contained-canvas-p html-style) nil)
+      ((canvas-color-p html-bg) html-bg)
+      (t
+       (let* ((body (document-body-box root))
+              (style (and body (box-style body)))
+              (bg (and style (computed-background style))))
+         (and (canvas-color-p bg)
+              (not (contained-canvas-p style))
+              bg))))))
+
+(defun paint-canvas-background (cr root x y w h)
+  (let ((color (canvas-background root)))
+    (when color
+      (set-color cr (color-or color (box-style root)))
+      (cairo-rectangle cr (float x 1d0) (float y 1d0) (float w 1d0) (float h 1d0))
+      (cairo-fill cr))))
+
 (defun paint-clipped-document (cr box html base &optional stylesheet)
   "Lay HTML out in BOX's content box and paint it clipped there."
   (when (and (< *iframe-depth* 2)
@@ -2114,6 +2152,7 @@ An author margin in the framed document still wins."
                 (cairo-save cr)
                 (cairo-rectangle cr cx cy cw ch)
                 (cairo-clip cr)
+                (paint-canvas-background cr inner cx cy cw ch)
                 (paint-box cr inner)
                 (cairo-restore cr)))))))))
 
@@ -2538,6 +2577,7 @@ Equal z-index keeps tree order. More negative layers paint first."
   "Paint ROOT into an existing Cairo context. PNG and windows both use this."
   (cairo-set-source-rgba cr 1d0 1d0 1d0 1d0)
   (cairo-paint cr)
+  (paint-canvas-background cr root 0d0 0d0 width height)
   (cairo-rectangle cr 0d0 0d0 (float width 1d0) (float height 1d0))
   (cairo-clip cr)
   (when (> scroll-y 0d0)

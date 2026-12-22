@@ -22,20 +22,26 @@
 (defun test-box (html &optional (id "x") (css ""))
   (find-box (test-layout html css) id))
 
-(defun call-with-pixels (html css w h fn)
-  (let* ((root (layout-html html :width w :height h :stylesheet css))
-         (surface (cairo-image-surface-create 0 w h))
-         (cr (cairo-create surface)))
-    (unwind-protect
-         (progn
-           (unless root (error "No layout root"))
-           (paint-cr cr root w h)
-           (cairo-surface-flush surface)
-           (unless (zerop (cffi:foreign-funcall "cairo_status" :pointer cr :int))
-             (error "Cairo paint error"))
-           (funcall fn (cairo-image-surface-get-data surface)))
-      (cairo-destroy cr)
-      (cairo-surface-destroy surface))))
+(defun file-url (path)
+  (format nil "file://~A" (namestring path)))
+
+(defun call-with-pixels (html css w h fn &optional base)
+  (multiple-value-bind (root doc-base)
+      (layout-html html :width w :height h :stylesheet css :base base)
+    (let ((surface (cairo-image-surface-create 0 w h))
+          (cr nil))
+      (setf cr (cairo-create surface))
+      (unwind-protect
+           (progn
+             (unless root (error "No layout root"))
+             (let ((*document-base* doc-base))
+               (paint-cr cr root w h))
+             (cairo-surface-flush surface)
+             (unless (zerop (cffi:foreign-funcall "cairo_status" :pointer cr :int))
+               (error "Cairo paint error"))
+             (funcall fn (cairo-image-surface-get-data surface)))
+        (cairo-destroy cr)
+        (cairo-surface-destroy surface)))))
 
 (defun paintable-reference-p (html)
   "True when REFERENCE can paint something besides a blank page.
@@ -74,7 +80,7 @@ reference. A style element or attribute can paint, even with no other content."
                            finally (write-string text out :start i)))))
       (plusp (length text)))))
 
-(defun compare-paint (html reference css w h match &optional allow-blank)
+(defun compare-paint (html reference css w h match &optional allow-blank base reference-base)
   ;; Cairo ARGB32 rows are 4*w bytes. Do not count two blank renderings
   ;; as evidence, or a failed render as a successful mismatch.
   ;; An intentionally blank reference is the exception: a hidden frameset
@@ -93,7 +99,9 @@ reference. A style element or attribute can paint, even with no other content."
                 (and same (or allow-blank
                               (loop for i below (* w h)
                                     thereis (/= #xffffffff (cffi:mem-aref a :uint32 i)))))
-                (not same)))))))))
+                (not same))))
+        reference-base))
+     base)))
 
 (defun same-paint (html reference &optional (css ""))
   (compare-paint html reference (concatenate 'string "body{margin:0}" css) 320 240 t))
@@ -150,7 +158,9 @@ reference. A style element or attribute can paint, even with no other content."
                    (let ((*script-evaluator* (constantly nil)) (*navigation-enabled* nil))
                      (compare-paint (source a) (source b) "" 800 600 (equal kind "match")
                                     (and (equal kind "match")
-                                         (not (paintable-reference-p (source b)))))))))
+                                         (not (paintable-reference-p (source b))))
+                                    (file-url first)
+                                    (file-url second))))))
               (t (error "Unknown WPT case ~A ~A" id origin)))))))))
 
 (defun run-case (id thunk)
