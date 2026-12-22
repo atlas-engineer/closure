@@ -706,7 +706,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/wpt/rendering/non-replaced-elements/flow-content-0/div-align.html`: Align block descendants for HTML align left, center, and right
 - `html/wpt/rendering/non-replaced-elements/form-controls/select-sizing-001.html`: Honor CSS transparent so hidden select labels do not paint
 - `html/wpt/rendering/non-replaced-elements/form-controls/text-transform.html`: Reset form-control text-transform unless the control sets it
+- `html/wpt/rendering/non-replaced-elements/lists/li-type-supported.html`: Honor li type=none as list-style-type none
 
 ## Next
 
-1. `html/wpt/rendering/non-replaced-elements/lists/li-type-supported.html`
+1. `html/wpt/rendering/non-replaced-elements/lists/list-style-position-quirks-mode.html`

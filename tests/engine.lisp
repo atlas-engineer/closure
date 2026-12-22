@@ -10462,6 +10462,45 @@ mono two</pre>")
     (check "an author list-style-type wins over type"
            (and css (string= (closure.engine::box-marker css) "1.")))))
 
+(defun test-li-type-attr ()
+  (let* ((html "<ol>
+                  <li id='keep'>Keep</li>
+                  <li id='hide' type='none'>Hide</li>
+                  <li id='letter' type='A'>Letter</li>
+                </ol>
+                <ul>
+                  <li id='num' type='1'>Num</li>
+                  <li id='css' type='square' style='list-style-type:circle'>Css</li>
+                </ul>
+                <li id='bare' type='i'>Bare</li>")
+         (root (closure.engine:layout-html html :width 240
+                                          :stylesheet "body{margin:0}"))
+         (keep (closure.engine:find-box root "keep"))
+         (hide (closure.engine:find-box root "hide"))
+         (letter (closure.engine:find-box root "letter"))
+         (num (closure.engine:find-box root "num"))
+         (css (closure.engine:find-box root "css"))
+         (bare (closure.engine:find-box root "bare")))
+    (check "li type items" (and keep hide letter num css bare))
+    (check "an ordered item keeps its decimal marker"
+           (and keep (string= (closure.engine::box-marker keep) "1.")))
+    (check "li type=none hides the marker"
+           (and hide (eq (closure.engine::box-marker hide) :none)))
+    (check "li type=A uses an uppercase letter"
+           (and letter (string= (closure.engine::box-marker letter) "C.")))
+    (check "li type=1 on an unordered item uses a decimal marker"
+           (and num (string= (closure.engine::box-marker num) "1.")))
+    (check "an author list-style-type wins over li type"
+           (and css (eq (closure.engine::box-marker css) :circle)))
+    (check "an orphan li type=i uses a roman marker"
+           (and bare (string= (closure.engine::box-marker bare) "i.")))
+    (let* ((ordered (closure.engine:layout-html
+                     "<ol type='none'><li id='n'>One</li></ol>"
+                     :width 200 :stylesheet "body{margin:0}"))
+           (item (closure.engine:find-box ordered "n")))
+      (check "ol type=none keeps a decimal marker"
+             (and item (string= (closure.engine::box-marker item) "1."))))))
+
 (defun test-nowrap-attr ()
   (let* ((html "<table id='wide' style='width:40px'><tr><td id='a' nowrap>one two three</td></tr></table>
                 <table id='wrap' style='width:40px'><tr><td id='b'>one two three</td></tr></table>
@@ -11200,6 +11239,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-hspace)
   (test-br-clear)
   (test-list-type-attr)
+  (test-li-type-attr)
   (test-nowrap-attr)
   (test-hr-size)
   (test-hr-width-center)

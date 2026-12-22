@@ -2514,7 +2514,8 @@ with no failing candidate. Barred controls and ordinary elements match neither."
     ;; ol/ul/li type loses to an author list-style-type.
     (when (and (not pseudo)
                (member (dom-element-tag element) '("ol" "ul" "li") :test #'string-equal))
-      (let ((mapped (list-type-name (dom-attr element "type"))))
+      (let ((mapped (list-type-name (dom-attr element "type")
+                                    (dom-element-tag element))))
         (when mapped
           (let ((decl (make-css-decl :property :list-style-type :raw mapped
                                      :origin :author :order 0)))
@@ -2631,8 +2632,9 @@ with no failing candidate. Barred controls and ordinary elements match neither."
               (push (list (car pair) (cdr pair) decl '(0 0 0 0)) found))))))
     found))
 
-(defun list-type-name (raw)
-  "The list-style-type name for an HTML type attribute, or nil."
+(defun list-type-name (raw &optional tag)
+  "The list-style-type name for an HTML type attribute, or nil.
+NONE is valid on LI and ignored on OL and UL."
   (let ((s (string-trim '(#\space #\newline #\tab #\return) (or raw ""))))
     (cond ((string= s "a") "lower-alpha")
           ((string= s "A") "upper-alpha")
@@ -2643,7 +2645,10 @@ with no failing candidate. Barred controls and ordinary elements match neither."
                (cond ((string= down "1") "decimal")
                      ((string= down "disc") "disc")
                      ((string= down "circle") "circle")
-                     ((string= down "square") "square")))))))
+                     ((string= down "square") "square")
+                     ((and (string= down "none")
+                           (string-equal (or tag "") "li"))
+                      "none")))))))
 
 (defun html-spacing-raw (raw)
   "An hspace or vspace attribute, as a CSS length."
