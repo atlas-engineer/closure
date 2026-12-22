@@ -1138,6 +1138,13 @@ It does not apply when borders are collapsed."
         0d0
         (max 0d0 (min 1d0 (/ (- value min) (- max min)))))))
 
+(defun progress-ratio (el)
+  "Determinate progress is value/max. Max defaults to 1 when missing or not positive."
+  (let* ((max (attr-float el "max" 1d0))
+         (max (if (> max 0d0) max 1d0))
+         (value (attr-float el "value" 0d0)))
+    (max 0d0 (min 1d0 (/ value max)))))
+
 (defun paint-check (cr box)
   "A checkbox or radio. Checked controls are the blue Chromium uses."
   (let ((el (box-element box)))
@@ -1405,12 +1412,15 @@ red on the far side of the optimum."
              (member (box-tag box) '("progress" "meter") :test #'string=)
              (> (box-w box) 0d0)
              (> (box-h box) 4d0))
-    (let* ((ratio (if (and (string= (box-tag box) "progress")
+    (let* ((ratio (cond
+                    ((and (string= (box-tag box) "progress")
                           (not (dom-attr (box-element box) "value")))
                      ;; Chromium's indeterminate bar starts at the left and
                      ;; covers a fifth of the track in a static shot.
-                     0.2d0
-                     (gauge-ratio (box-element box))))
+                     0.2d0)
+                    ((string= (box-tag box) "progress")
+                     (progress-ratio (box-element box)))
+                    (t (gauge-ratio (box-element box)))))
            (x (box-x box))
            (h 6d0)
            (y (float (round (+ (box-y box) (/ (- (box-h box) h) 2d0))) 1d0))

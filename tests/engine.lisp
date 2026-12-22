@@ -9239,6 +9239,45 @@ mono two</pre>")
               (check "a progress with a value still fills from the left"
                      (and (< hr 40) (> hb 200))))))))))
 
+(defun test-progress-fallback ()
+  (let* ((html "<progress id='p' value='0'><span id='f'>secret</span></progress>
+                <progress id='over' value='5' max='2'></progress>
+                <progress id='full' value='1'></progress>
+                <progress id='bad' value='0.5' max='0'></progress>
+                <progress id='half' value='0.5'></progress>")
+         (path "/tmp/closure-engine-progress-fallback.png")
+         (root (closure.engine:render-html html :width 200 :height 100
+                                          :stylesheet "body{margin:0} progress{display:block}"
+                                          :output path)))
+    (check "progress fallback stays in the DOM without creating a box"
+           (and (closure.engine:find-box root "p")
+                (null (closure.engine:find-box root "f"))
+                (equal "secret" (closure.engine::dom-text-content
+                                 (closure.engine::box-element
+                                  (closure.engine:find-box root "p"))))))
+    (labels ((at (id dx)
+               (let ((box (closure.engine:find-box root id)))
+                 (and box
+                      (multiple-value-list
+                       (png-rgb path
+                                (round (+ (closure.engine:box-x box) dx))
+                                (round (+ (closure.engine:box-y box) 8d0))))))))
+      (destructuring-bind (or og ob) (at "over" 80d0)
+        (declare (ignore og))
+        (destructuring-bind (fr fg fb) (at "full" 80d0)
+          (declare (ignore fg))
+          (destructuring-bind (br bg bb) (at "bad" 16d0)
+            (declare (ignore bg))
+            (destructuring-bind (hr hg hb) (at "half" 16d0)
+              (declare (ignore hg))
+              (destructuring-bind (er eg eb) (at "bad" 120d0)
+                (check "progress clamp states" (and or fr br hr er))
+                (check "a progress value above max fills the track"
+                       (and (< or 40) (> ob 200) (< fr 40) (> fb 200)))
+                (check "a progress max of zero uses the default maximum"
+                       (and (< br 40) (> bb 200) (< hr 40) (> hb 200)
+                            (> er 200) (> eg 200) (> eb 200) (< er 250)))))))))))
+
 (defun test-canvas-fallback ()
   (let* ((root (closure.engine:layout-html
                 "<canvas id='chart'><button id='fallback'>Data</button></canvas>
@@ -10318,6 +10357,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-optgroup-list)
   (test-fieldset-disabled)
   (test-progress-indeterminate)
+  (test-progress-fallback)
   (test-canvas-fallback)
   (test-canvas-size)
   (test-meter-color)

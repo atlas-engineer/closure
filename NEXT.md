@@ -687,7 +687,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/optgroup/disabled`: Skip disabled optgroup options in select default selection
 - `html/selectedcontent`: Clone the selected option into selectedcontent
 - `html/output`: Paint an output element's scripted value as its text content
+- `html/progress`: Hide progress fallback and clamp the painted value to max
 
 ## Next
 
-1. `html/progress`
+1. `html/meter`
