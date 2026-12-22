@@ -14,7 +14,7 @@ html/head	PASS
 html/meta	PASS
 html/body	PASS
 html/div/hidden	PASS
-html/div/hidden-until-found	FAIL
+html/div/hidden-until-found	PASS
 html/div/popover	PASS
 html/div/inert	PASS
 html/article	PASS
@@ -964,7 +964,7 @@ css/parse/container-type	FAIL
 css/supports/container-type	FAIL
 css/parse/content	PASS
 css/supports/content	FAIL
-css/parse/content-visibility	FAIL
+css/parse/content-visibility	PASS
 css/supports/content-visibility	FAIL
 css/parse/continue	FAIL
 css/supports/continue	FAIL

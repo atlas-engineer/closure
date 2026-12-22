@@ -1050,6 +1050,7 @@
       ((:grid-row) (cons :grow (parse-grid-span tokens)))
       ((:overflow) (kw '("visible" "hidden" "clip" "scroll" "auto")))
       ((:visibility) (kw '("visible" "hidden" "collapse")))
+      ((:content-visibility) (and (null (cdr tokens)) (kw '("visible" "hidden" "auto"))))
       ((:border-radius :outline-offset) (len))
       ((:box-shadow) (parse-box-shadow tokens))
       ((:text-shadow) (parse-box-shadow tokens))
@@ -2071,15 +2072,16 @@
                                      :origin :author :order 0)))
             (dolist (pair (expand-declaration :direction raw))
               (push (list (car pair) (cdr pair) decl '(0 0 0 0)) found))))))
-    ;; hidden loses to an author display. until-found stays visible.
-    (when (and (not pseudo) (dom-attr element "hidden"))
-      (let ((raw (string-downcase (string-trim '(#\space #\newline #\tab #\return)
-                                               (or (dom-attr element "hidden") "")))))
-        (unless (string= raw "until-found")
-          (let ((decl (make-css-decl :property :display :raw "none"
-                                     :origin :author :order 0)))
-            (dolist (pair (expand-declaration :display "none"))
-              (push (list (car pair) (cdr pair) decl '(0 0 0 0)) found))))))
+    ;; An author can override hidden with display, or until-found with
+    ;; content-visibility. The enumerated keyword must match without trimming.
+    (let ((hidden (and (not pseudo) (dom-attr element "hidden"))))
+      (when hidden
+        (let* ((until-found (string-equal hidden "until-found"))
+               (prop (if until-found :content-visibility :display))
+               (raw (if until-found "hidden" "none"))
+               (decl (make-css-decl :property prop :raw raw :origin :author :order 0)))
+          (dolist (pair (expand-declaration prop raw))
+            (push (list (car pair) (cdr pair) decl '(0 0 0 0)) found)))))
     ;; body text, link, vlink, alink, and background. An author rule wins.
     (when (not pseudo)
       (let ((body (ancestor-tag element "body")))

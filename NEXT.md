@@ -646,7 +646,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/style/non-css`: Ignore HTML style elements with non-CSS types
 - `html/base/first-href`: Use the first base element with an href to resolve document URLs
 - `html/title`: Collapse ASCII whitespace in HTML document titles
+- `html/div/hidden-until-found`: Keep the box and padding, suppress its contents, and honor author content-visibility overrides.
 
 ## Next
 
-1. `html/div/hidden-until-found`
+1. `html/bdi`

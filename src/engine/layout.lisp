@@ -69,7 +69,15 @@ is 19.92, and Chromium lays that out as 19.90625."
         (when summary (list summary)))
       (dom-node-children element)))
 
+(defun hidden-until-found-p (element)
+  "The HTML until-found state, unless revealed by the author's stylesheet."
+  (and (string-equal (dom-attr element "hidden") "until-found")
+       (eq (style-value (dom-element-style element) :content-visibility) :hidden)))
+
 (defun flow-nodes (element)
+  ;; Keep the element's box, but don't size it from descendants or pseudo-elements.
+  (when (hidden-until-found-p element)
+    (return-from flow-nodes nil))
   (let ((out nil))
     (labels ((add-generated (text style)
                (when (and text (not (string= text "")))
@@ -710,6 +718,7 @@ Indented group options count only for a list select."
                 (setf flow-y (max flow-y float-clear))
                 ;; Chromium draws a disclosure row even when details has no summary.
                 (when (and (string-equal (dom-element-tag el) "details")
+                           (not (hidden-until-found-p el))
                            (not (details-summary el)))
                   (let* ((lh (used-line-height style))
                          (row (make-box :kind :block :style style

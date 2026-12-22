@@ -8351,8 +8351,35 @@ mono two</pre>")
     (check "an author display wins over hidden"
            (and c (> (closure.engine:box-width c) 20d0)
                 (eq (closure.engine::computed-display (closure.engine::box-style c)) :block)))
-    (check "hidden=until-found stays in the layout"
-           (and u (> (closure.engine:box-height u) 0d0)))))
+    (check "hidden=until-found keeps its block box without sizing it from the text"
+           (and u (= (closure.engine:box-width u) 200d0)
+                (zerop (closure.engine:box-height u))
+                (null (closure.engine::box-children u))))))
+
+(defun test-hidden-until-found ()
+  (let* ((root (closure.engine:layout-html
+                "<section id=closed hidden=Until-Found><div id=child>Secret</div></section>
+                 <section id=shown hidden=until-found><div id=visible>Shown</div></section>
+                 <details id=fold hidden=until-found></details>
+                 <div id=invalid hidden=' until-found '>Hidden</div>"
+                :width 200
+                :stylesheet "section{display:block;padding:3px}
+                             #closed:before{content:'Prefix'}
+                             #closed{content-visibility:visible invalid}
+                             #shown{content-visibility:visible}"))
+         (closed (closure.engine:find-box root "closed"))
+         (shown (closure.engine:find-box root "shown"))
+         (fold (closure.engine:find-box root "fold")))
+    (check "until-found keeps padding but skips generated content and descendants"
+           (and closed shown (= (closure.engine:box-height closed) 6d0)
+                (= (- (closure.engine:box-y shown) (closure.engine:box-y closed)) 6d0)
+                (null (closure.engine:find-box root "child"))))
+    (check "author content-visibility can reveal until-found content"
+           (closure.engine:find-box root "visible"))
+    (check "until-found also suppresses the implicit details summary"
+           (and fold (null (closure.engine::box-children fold))))
+    (check "whitespace around until-found gives the ordinary hidden state"
+           (null (closure.engine:find-box root "invalid")))))
 
 (defun test-reversed-list ()
   (let* ((html "<ol reversed><li id='a'>A</li><li id='b'>B</li><li id='c'>C</li></ol>
@@ -9109,6 +9136,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-disabled)
   (test-dir-attr)
   (test-hidden-attr)
+  (test-hidden-until-found)
   (test-reversed-list)
   (test-hr-color)
   (test-image-border)
