@@ -7472,6 +7472,33 @@ two</xmp><p id='n' style='width:40px'><nobr id='nb'>nobr text</nobr></p>"
     (check "a div with display list-item still has a marker"
            (and li (eq (closure.engine::box-marker li) :disc)))))
 
+(defun test-legend-list-item-numbering ()
+  (let* ((html "<fieldset id='f' style='margin:0;padding:0;border:0;list-style-type:decimal'>
+                  <div id='a' style='display:list-item;margin:0 40px;padding:0'>A</div>
+                  <div id='skip' style='display:none'>Skip</div>
+                  <div id='plain' style='margin:0 40px;padding:0'>Plain</div>
+                  <div id='c' style='display:list-item;margin:0 40px;padding:0'>C</div>
+                  <legend id='b' style='display:list-item;margin:0 40px;padding:0'>B</legend>
+                </fieldset>")
+         (root (closure.engine:layout-html html :width 400 :height 200
+                                          :stylesheet "body{margin:0}"))
+         (a (closure.engine:find-box root "a"))
+         (b (closure.engine:find-box root "b"))
+         (c (closure.engine:find-box root "c"))
+         (plain (closure.engine:find-box root "plain")))
+    (check "list-item siblings number in source order, including a trailing legend"
+           (and a b c
+                (string= (closure.engine::box-marker a) "1.")
+                (string= (closure.engine::box-marker c) "2.")
+                (string= (closure.engine::box-marker b) "3.")))
+    (check "a hidden sibling and a block sibling do not take a list number"
+           (and plain (null (closure.engine::box-marker plain))
+                a c
+                (string= (closure.engine::box-marker a) "1.")
+                (string= (closure.engine::box-marker c) "2.")))
+    (check "the legend is painted before earlier list items even when numbered last"
+           (and a b (< (closure.engine:box-y b) (closure.engine:box-y a))))))
+
 (defun test-fieldset-painting-order ()
   (let* ((html "<fieldset id='f' style='margin:0;padding:0;border:16px solid #f00;width:0;min-width:0;height:0'>
                   <legend id='l' style='margin:0;padding:0;margin-left:-16px;width:32px;height:32px;background:#008000'>
@@ -12359,6 +12386,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-fieldset-containing-block)
   (test-fieldset-content-rtl)
   (test-fieldset-list-item)
+  (test-legend-list-item-numbering)
   (test-fieldset-painting-order)
   (test-fieldset-grid-template)
   (test-margin-unit)

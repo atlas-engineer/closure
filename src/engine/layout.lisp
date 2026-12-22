@@ -846,6 +846,26 @@ an auto-height fieldset."
             (let* ((lst (box-style last))
                    (end (if lst (snap-used-margin (px (computed-mb lst) cw)) 0d0)))
               (incf yy (max end (box-collapsed-bottom last))))))
+        ;; A legend that is not the first in-flow child leaves a hole when it
+        ;; moves onto the border. Close that hole so later siblings follow the
+        ;; content that preceded the legend.
+        (let ((prev nil)
+              (after nil)
+              (seen nil))
+          (dolist (k (box-children box))
+            (cond
+              ((eq k legend) (setf seen t))
+              ((box-out-of-flow-p k))
+              (seen (push k after))
+              (t (setf prev k))))
+          (when (and prev after)
+            (setf after (nreverse after))
+            (let ((close (- (box-y (first after))
+                            (+ (box-y prev) (box-h prev)))))
+              (when (> close 0d0)
+                (dolist (k after)
+                  (translate-box k 0d0 (- close)))
+                (decf yy close)))))
         ;; A specified height stays. Auto height is the legend plus in-flow
         ;; content; absolute and fixed children do not stretch the fieldset.
         (when (eq (computed-height st) :auto)
@@ -3563,16 +3583,27 @@ character of PARAGRAPH, or LTR when none is found."
               (unless sp (write-char #\space o) (setf sp t))
               (progn (write-char c o) (setf sp nil))))))))
 
+(defun list-item-box-p (el)
+  "EL generates a list-item principal box."
+  (and (dom-element-p el)
+       (let ((style (dom-element-style el)))
+         (and style (eq (computed-display style) :list-item)))))
+
+(defun list-item-counter-p (el)
+  "EL takes a list number. An li keeps its place even when display changes."
+  (and (dom-element-p el)
+       (or (string-equal (dom-element-tag el) "li")
+           (list-item-box-p el))))
+
 (defun list-item-number (el)
-  "Ordinal of EL among li siblings. ol start sets the first number, reversed
-counts down from the length or from start, and li value resets the sequence."
+  "Ordinal of EL among list-item siblings. ol start sets the first number,
+reversed counts down from the length or from start, and li value resets
+the sequence. A legend or other element with display:list-item takes the
+next number in source order, even when the legend is painted first."
   (let ((parent (dom-node-parent el)))
     (if (not (dom-element-p parent))
         1
-        (let* ((items (remove-if-not (lambda (c)
-                                       (and (dom-element-p c)
-                                            (string= (dom-element-tag c) "li")))
-                                     (dom-node-children parent)))
+        (let* ((items (remove-if-not #'list-item-counter-p (dom-node-children parent)))
                (start (let ((raw (dom-attr parent "start")))
                         (and raw (ignore-errors (parse-integer raw :junk-allowed t)))))
                (reversed (and (string-equal (dom-element-tag parent) "ol")
@@ -3583,7 +3614,8 @@ counts down from the length or from start, and li value resets the sequence."
                (step (if reversed -1 1))
                (counter (if reversed (1+ origin) (1- origin))))
           (dolist (c items origin)
-            (let* ((raw (and (dom-attr c "value")
+            (let* ((raw (and (string-equal (dom-element-tag c) "li")
+                             (dom-attr c "value")
                              (string-trim '(#\space #\newline #\tab #\return)
                                           (dom-attr c "value"))))
                    (v (and raw (plusp (length raw))
