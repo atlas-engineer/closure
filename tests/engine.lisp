@@ -7216,6 +7216,53 @@ two</xmp><p id='n' style='width:40px'><nobr id='nb'>nobr text</nobr></p>"
                 (~ (closure.engine:box-width kept) 72d0)
                 (~ (closure.engine:box-height kept) 16d0)))))
 
+(defun test-fieldset-containing-block ()
+  (let* ((html "<div id='behind' style='position:absolute;top:0;left:0;width:40px;height:20px;background:#f00'></div>
+                <fieldset id='f' style='position:relative;margin:0;border:none;padding:0;width:80px'>
+                  <legend style='padding:0;width:40px;height:20px;background:#0f0'></legend>
+                  <div id='a' style='position:absolute;top:0;left:0;width:40px;height:20px;background:#0f0'></div>
+                </fieldset>
+                <fieldset id='g' style='position:relative;filter:invert();overflow:hidden;margin:0;border:none;padding:0;width:60px;height:40px'>
+                  <legend style='padding:0;width:0;height:0'></legend>
+                  <div id='b' style='position:fixed;top:0;left:0;width:120px;height:16px;background:#f0f'></div>
+                </fieldset>")
+         (path "/tmp/closure-engine-fieldset-cb.png")
+         (root (closure.engine:render-html html :width 120 :height 80
+                                          :stylesheet "body{margin:0}"
+                                          :output path))
+         (field (closure.engine:find-box root "f"))
+         (abs (closure.engine:find-box root "a"))
+         (filtered (closure.engine:find-box root "g"))
+         (fixed (closure.engine:find-box root "b")))
+    (check "an absolute child stays at the fieldset top beside the legend"
+           (and field abs
+                (~ (closure.engine:box-y abs) (closure.engine:box-y field))
+                (~ (closure.engine:box-x abs) (closure.engine:box-x field))))
+    (check "an absolute child does not stretch the fieldset past its legend"
+           (and field (~ (closure.engine:box-height field) 20d0)))
+    (check "a filtered fieldset keeps its specified height"
+           (and filtered (~ (closure.engine:box-height filtered) 40d0)))
+    (check "a fixed child uses the filtered fieldset as its containing block"
+           (and filtered fixed
+                (~ (closure.engine:box-x fixed) (closure.engine:box-x filtered))
+                (~ (closure.engine:box-y fixed) (closure.engine:box-y filtered))))
+    (multiple-value-bind (r g b) (png-rgb path 4 4)
+      (check "a later relative fieldset paints over an earlier absolute box"
+             (and (< r 20) (> g 240) (< b 20))))
+    (when filtered
+      (multiple-value-bind (r g b)
+          (png-rgb path
+                   (round (+ (closure.engine:box-x filtered) 4d0))
+                   (round (+ (closure.engine:box-y filtered) 4d0)))
+        (check "invert turns the fixed magenta block green inside the fieldset"
+               (and (< r 20) (> g 240) (< b 20))))
+      (multiple-value-bind (r g b)
+          (png-rgb path
+                   (round (+ (closure.engine:box-x filtered) 70d0))
+                   (round (+ (closure.engine:box-y filtered) 4d0)))
+        (check "overflow clips the fixed block to the filtered fieldset"
+               (and (> r 240) (> g 240) (> b 240)))))))
+
 (defun test-margin-unit ()
   (let* ((root (closure.engine:layout-html
                 "<h2 id='h'>Heading</h2>"
@@ -12053,6 +12100,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-fieldset-border-gap-relative)
   (test-fieldset-border-radius-alpha)
   (test-all-initial-fieldset)
+  (test-fieldset-containing-block)
   (test-margin-unit)
   (test-smaller-headings)
   (test-br-and-center)

@@ -51,6 +51,9 @@
 (cffi:defcfun ("cairo_rotate" cairo-rotate) :void (cr :pointer) (radians :double))
 (cffi:defcfun ("cairo_push_group" cairo-push-group) :void (cr :pointer))
 (cffi:defcfun ("cairo_pop_group_to_source" cairo-pop-group-to-source) :void (cr :pointer))
+(cffi:defcfun ("cairo_get_group_target" cairo-get-group-target) :pointer (cr :pointer))
+(cffi:defcfun ("cairo_get_source" cairo-get-source) :pointer (cr :pointer))
+(cffi:defcfun ("cairo_surface_get_type" cairo-surface-get-type) :int (surface :pointer))
 (cffi:defcfun ("cairo_paint" cairo-paint) :void (cr :pointer))
 (cffi:defcfun ("cairo_paint_with_alpha" cairo-paint-with-alpha) :void (cr :pointer) (alpha :double))
 

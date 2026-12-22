@@ -508,16 +508,25 @@ Internal table boxes are not size containers."
 (defun transform-containing-block-p (style)
   (and style (computed-transform style)))
 
+(defun filter-containing-block-p (style)
+  "A filter other than none makes STYLE a containing block for abs and fixed boxes."
+  (let ((text (extra-raw-text style :filter)))
+    (and text
+         (plusp (length (string-trim '(#\Space #\Tab #\Newline) text)))
+         (not (string-equal (string-trim '(#\Space #\Tab #\Newline) text) "none")))))
+
 (defun fixed-containing-block-style-p (style)
-  "A transform or paint containment makes STYLE the containing block for fixed boxes."
+  "A transform, filter, or paint containment makes STYLE the containing block for fixed boxes."
   (or (transform-containing-block-p style)
-      (contain-paint-p style)))
+      (contain-paint-p style)
+      (filter-containing-block-p style)))
 
 (defun absolute-containing-block-style-p (style)
   "STYLE establishes the containing block for absolute boxes."
   (or (and style (member (computed-position style) '(:relative :absolute :fixed :sticky)))
       (transform-containing-block-p style)
-      (contain-layout-p style)))
+      (contain-layout-p style)
+      (filter-containing-block-p style)))
 
 (defun viewport-absolute-p (box)
   "Absolute BOX uses a definite inset against the viewport.
@@ -701,10 +710,13 @@ that border. A relative legend keeps its inset after that placement."
                            (shift c)))))
               (shift legend))))
         (dolist (k (box-children box))
-          (unless (eq k legend)
+          (unless (or (eq k legend) (box-out-of-flow-p k))
             (translate-box k 0d0 (- yy (box-y k)))
             (incf yy (box-h k))))
-        (setf (box-h box) (+ (- yy top) pb bb))))))
+        ;; A specified height stays. Auto height is the legend plus in-flow
+        ;; content; absolute and fixed children do not stretch the fieldset.
+        (when (eq (computed-height st) :auto)
+          (setf (box-h box) (+ (- yy top) pb bb)))))))
 
 (defun select-choice-width (el style &key indent-groups)
   "Widest option or optgroup label, which is what sets a select's width.
@@ -3511,6 +3523,8 @@ counts down from the length or from start, and li value resets the sequence."
          (bottom (definite-length (computed-bottom style) cbh))
          (width (computed-width style)))
     (when (and fixed
+               (not (and cb (box-style cb)
+                         (fixed-containing-block-style-p (box-style cb))))
                (not (and fieldset
                          (fixed-containing-block-style-p (box-style fieldset)))))
       (setf cbx 0d0 cby 0d0 cbw *viewport-width* cbh *viewport-height*))

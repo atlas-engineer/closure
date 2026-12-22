@@ -2219,19 +2219,132 @@ share a positioning area across the layer but are clipped to its cells."
                       (or (and (box-style box) (computed-radius (box-style box))) 0d0))
         (cairo-fill cr)))))
 
+(defun filter-invert-amount (style)
+  "Amount of invert() in STYLE's filter, or NIL when invert is absent."
+  (let ((text (and style (extra-raw-text style :filter))))
+    (when (and text (search "invert" text :test #'char-equal))
+      (let* ((tokens (css-tokenize text))
+             (start (position "invert" tokens
+                              :key (lambda (tk)
+                                     (and (member (tok-kind tk) '(:function :ident))
+                                          (tok-text tk)))
+                              :test #'string-equal))
+             (arg (and start (nth (1+ start) tokens)))
+             (amount (cond
+                       ((null arg) 1d0)
+                       ((eq (tok-kind arg) :percentage)
+                        (/ (float (tok-number arg) 1d0) 100d0))
+                       ((and (member (tok-kind arg) '(:number :dimension))
+                             (tok-number arg))
+                        (float (tok-number arg) 1d0))
+                       (t 1d0))))
+        (max 0d0 (min 1d0 amount))))))
+
+(defun invert-image-surface (surface amount)
+  "Invert RGB of SURFACE, leaving transparent pixels untouched."
+  (when (and surface
+             (not (cffi:null-pointer-p surface))
+             (> amount 0d0))
+    (cairo-surface-flush surface)
+    (let* ((w (cairo-image-surface-get-width surface))
+           (h (cairo-image-surface-get-height surface))
+           (stride (cairo-image-surface-get-stride surface))
+           (data (cairo-image-surface-get-data surface)))
+      (when (and data (not (cffi:null-pointer-p data)) (plusp w) (plusp h))
+        (dotimes (y h)
+          (dotimes (x w)
+            (let* ((off (+ (* y stride) (* x 4)))
+                   (px (cffi:mem-ref data :uint32 off))
+                   (a (ldb (byte 8 24) px)))
+              (when (plusp a)
+                (flet ((chan (shift)
+                         (let* ((pre (ldb (byte 8 shift) px))
+                                (raw (min 255 (round (* pre 255) a)))
+                                (inv (round (+ raw (* amount (- 255 (* 2 raw)))))))
+                           (min 255 (round (* (max 0 inv) a) 255)))))
+                  (setf (cffi:mem-ref data :uint32 off)
+                        (logior (chan 0)
+                                (ash (chan 8) 8)
+                                (ash (chan 16) 16)
+                                (ash a 24))))))))
+        (cairo-surface-mark-dirty surface)))))
+
+(defun image-surface-p (surface)
+  (and surface
+       (not (cffi:null-pointer-p surface))
+       (zerop (cairo-surface-get-type surface))
+       (plusp (cairo-image-surface-get-width surface))))
+
+(defun invert-cairo-group (cr amount)
+  "Invert the current group. Return T when the group pixels were inverted in place."
+  (let ((surface (cairo-get-group-target cr)))
+    (when (image-surface-p surface)
+      (invert-image-surface surface amount)
+      t)))
+
+(defun paint-inverted-group (cr amount)
+  "Pop the current group and paint it inverted onto CR."
+  (cairo-pop-group-to-source cr)
+  (let* ((w (max 1 (round *viewport-width*)))
+         (h (max 1 (round *viewport-height*)))
+         (surface (cairo-image-surface-create 0 w h))
+         (tmp (cairo-create surface)))
+    (unwind-protect
+         (progn
+           (cairo-set-source tmp (cairo-get-source cr))
+           (cairo-paint tmp)
+           (cairo-destroy tmp)
+           (setf tmp nil)
+           (invert-image-surface surface amount)
+           (cairo-set-source-surface cr surface 0d0 0d0)
+           (cairo-paint cr))
+      (when tmp (cairo-destroy tmp))
+      (cairo-surface-destroy surface))))
+
+(defun positioned-paint-p (box)
+  "Relative, absolute, fixed, and sticky boxes paint in the positioned layer."
+  (let ((st (box-style box)))
+    (and st (member (computed-position st) '(:relative :absolute :fixed :sticky)))))
+
+(defun tree-order-children (box)
+  "BOX children in document order when every child has an element."
+  (let ((el (box-element box))
+        (kids (box-children box)))
+    (if (or (null el)
+            (null kids)
+            (some (lambda (kid) (null (box-element kid))) kids))
+        kids
+        (stable-sort (copy-list kids) #'<
+                     :key (lambda (kid)
+                            (or (position (box-element kid) (flow-nodes el) :test #'eq)
+                                most-positive-fixnum))))))
+
+(defun paint-box-children (cr box scroll-y)
+  "In-flow children first, then positioned children in tree order."
+  (let ((kids (tree-order-children box)))
+    (dolist (child kids)
+      (unless (positioned-paint-p child)
+        (paint-box cr child scroll-y)))
+    (dolist (child kids)
+      (when (positioned-paint-p child)
+        (paint-box cr child scroll-y)))))
+
 (defun paint-box (cr box &optional (scroll-y 0d0))
   (when (and box (or (null (box-style box))
                      (not (member (computed-visibility (box-style box))
                                   '(:hidden :collapse))))
              (not (backface-hidden-p box)))
     (let ((sticky (or (box-sticky-top box) 0d0))
-          (dy 0d0))
+          (dy 0d0)
+          (invert (and (box-tag box) (string= (box-tag box) "fieldset")
+                       (filter-invert-amount (box-style box)))))
       (when (and (box-sticky-top box) (box-style box)
                  (eq (computed-position (box-style box)) :sticky))
         (setf dy (max 0d0 (- (+ scroll-y sticky) (box-y box)))))
       (cairo-save cr)
       (when (/= dy 0d0) (cairo-translate cr 0d0 dy))
       (apply-transform cr box)
+      (when invert (cairo-push-group cr))
       (let ((opacity (if (box-style box) (computed-opacity (box-style box)) 1d0)))
         (when (< opacity 1d0) (cairo-push-group cr))
         (cond
@@ -2323,8 +2436,7 @@ share a positioning area across the layer but are clipped to its cells."
                       (cairo-clip cr)))))
               (paint-math-sqrt cr box)
               (paint-math-fraction cr box)
-              (dolist (c (box-children box))
-                (paint-box cr c scroll-y))
+              (paint-box-children cr box scroll-y)
               (when (and (box-tag box) (string= (box-tag box) "fieldset"))
                 (dolist (legend (box-children box))
                   (when (and (box-tag legend) (string= (box-tag legend) "legend"))
@@ -2340,6 +2452,12 @@ share a positioning area across the layer but are clipped to its cells."
         (when (< opacity 1d0)
           (cairo-pop-group-to-source cr)
           (cairo-paint-with-alpha cr opacity)))
+      (when invert
+        (if (invert-cairo-group cr invert)
+            (progn
+              (cairo-pop-group-to-source cr)
+              (cairo-paint cr))
+            (paint-inverted-group cr invert)))
       (cairo-restore cr))))
 
 (defun paint-cr (cr root width height &key (scroll-y 0d0))
