@@ -160,7 +160,7 @@ html/input/state-out-of-range	PASS
 html/input/state-invalid	PASS
 html/input/state-valid	PASS
 html/form/successful-controls	PASS
-html/label/activation	FAIL
+html/label/activation	PASS
 html/button	PASS
 html/select/size	PASS
 html/select/selection	FAIL

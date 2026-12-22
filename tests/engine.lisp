@@ -5155,6 +5155,38 @@ two</xmp><p id='n' style='width:40px'><nobr id='nb'>nobr text</nobr></p>"
                   (not (checked-p root "early"))
                   (not (checked-p root "late")))))))
 
+(defun test-label-activation ()
+  (flet ((checked-p (root id)
+           (let ((box (closure.engine:find-box root id)))
+             (and box
+                  (closure.engine::dom-attr (closure.engine::box-element box) "checked")
+                  t))))
+    (let ((root (closure.engine:layout-html
+                 "<label id=wrap>On <input id=nested type=checkbox></label>
+                  <label id=off for=locked>Locked</label>
+                  <input id=locked type=checkbox disabled>
+                  <label id=pick for=b>B</label>
+                  <input id=a type=radio name=g checked>
+                  <input id=b type=radio name=g>
+                  <label id=named for=target>Named <input id=inside type=checkbox></label>
+                  <span id=target>no</span>
+                  <script>
+                    document.getElementById('wrap').click();
+                    document.getElementById('off').click();
+                    document.getElementById('pick').click();
+                    document.getElementById('named').click();
+                  </script>"
+                 :width 400 :height 120)))
+      (check "a wrapping label click checks its nested checkbox"
+             (checked-p root "nested"))
+      (check "a label does not toggle a disabled checkbox"
+             (not (checked-p root "locked")))
+      (check "a label click checks its radio and unchecks the group"
+             (and (checked-p root "b")
+                  (not (checked-p root "a"))))
+      (check "for ignores a non-labelable id and does not fall back to a descendant"
+             (not (checked-p root "inside"))))))
+
 (defun test-select-arrow ()
   (let ((path "/tmp/closure-engine-select.png"))
     (closure.engine:render-html
@@ -10259,6 +10291,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-checkbox-round)
   (test-radio-shape)
   (test-radio-group)
+  (test-label-activation)
   (test-check-paint)
   (test-select-arrow)
   (test-circle-marker)

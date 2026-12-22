@@ -1683,6 +1683,70 @@ Return a matcher node, or NIL when PATTERN is not a valid Unicode pattern."
       (walk node)
       nil)))
 
+(defun labelable-element-p (el)
+  "HTML labelable elements: button, non-hidden input, meter, output, progress, select, textarea."
+  (when (dom-element-p el)
+    (let ((tag (string-downcase (dom-element-tag el))))
+      (cond
+        ((string= tag "input")
+         (not (string= (input-type-name el) "hidden")))
+        ((member tag '("button" "meter" "output" "progress" "select" "textarea")
+                 :test #'string=)
+         t)
+        (t nil)))))
+
+(defun first-labelable-descendant (el)
+  "The first labelable element inside EL, in tree order."
+  (labels ((walk (n)
+             (dolist (c (dom-node-children n))
+               (when (dom-element-p c)
+                 (when (labelable-element-p c)
+                   (return-from first-labelable-descendant c))
+                 (walk c)))))
+    (walk el)
+    nil))
+
+(defun labeled-control (label)
+  "The control a label activates. A for attribute names an id; otherwise the first labelable descendant."
+  (when (and (dom-element-p label)
+             (string-equal (dom-element-tag label) "label"))
+    (let ((id (dom-attr label "for")))
+      (if id
+          (let ((target (find-element-by-id (document-tree-root label) id)))
+            (and target (labelable-element-p target) target))
+          (first-labelable-descendant label)))))
+
+(defun form-control-click-disabled-p (el)
+  "HTMLElement.click() does nothing on a disabled form control."
+  (and (dom-element-p el)
+       (member (string-downcase (dom-element-tag el))
+               '("button" "input" "select" "textarea")
+               :test #'string=)
+       (submission-disabled-p el)))
+
+(defvar *elements-being-clicked* nil
+  "Elements whose click activation is already running, to stop label/control loops.")
+
+(defun click-element (el)
+  "Run HTMLElement.click() for EL: labels forward to the labeled control."
+  (when (and (dom-element-p el)
+             (not (member el *elements-being-clicked*))
+             (not (form-control-click-disabled-p el)))
+    (let ((*elements-being-clicked* (cons el *elements-being-clicked*)))
+      (let ((tag (string-downcase (dom-element-tag el))))
+        (cond
+          ((string= tag "label")
+           (let ((control (labeled-control el)))
+             (when control
+               (click-element control))))
+          ((and (string= tag "input") (string= (input-type-name el) "checkbox"))
+           (if (dom-attr el "checked")
+               (remove-dom-attr el "checked")
+               (set-dom-attr el "checked" "checked")))
+          ((and (string= tag "input") (string= (input-type-name el) "radio"))
+           (set-dom-attr el "checked" "checked")
+           (uncheck-radio-group-except el)))))))
+
 (defun set-element-text (el text)
   (let ((node (make-dom-text :parent el :text (or text ""))))
     (setf (dom-node-children el) (list node))
