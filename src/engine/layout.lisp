@@ -635,7 +635,7 @@ Indented group options count only for a list select."
        (layout-flex el x y avail-w avail-h containing :shrink shrink))
       ((member disp '(:grid :inline-grid))
        (layout-grid el x y avail-w avail-h containing))
-      ((or (eq disp :table) (eq disp :inline-table) (string= (dom-element-tag el) "table"))
+      ((member disp '(:table :inline-table))
        (layout-table el x y avail-w avail-h containing))
       ((and (string-equal (dom-element-tag el) "object")
             (not (object-fallback-p el)))

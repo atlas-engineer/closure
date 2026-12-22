@@ -713,7 +713,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/wpt/rendering/non-replaced-elements/tables/table-border-1.html`: Treat empty and invalid table border attributes as a 1px frame
 - `html/wpt/rendering/non-replaced-elements/tables/table-cell-width-s.html`: Treat zero table-cell widths as auto and place adjacent floats side by side
 - `html/wpt/rendering/non-replaced-elements/tables/table-direction.html`: Reverse table columns when direction is rtl
+- `html/wpt/rendering/non-replaced-elements/tables/table-row-height.html`: Honor table display so block rows use the height attribute
 
 ## Next
 
-1. `html/wpt/rendering/non-replaced-elements/tables/table-row-height.html`
+1. `html/wpt/rendering/non-replaced-elements/tables/table-width-s.html`

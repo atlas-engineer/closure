@@ -11465,6 +11465,50 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
            (and left right
                 (< (closure.engine:box-x left) (closure.engine:box-x right))))))
 
+(defun test-table-block-row-height ()
+  ;; A table row's height is a minimum, so height=0 still grows with the cell.
+  ;; The same attribute on a display:block row is a specified block height.
+  ;; A block row also keeps its border, which a table row ignores.
+  (let* ((html "<table id='real'><tr height='0'><td id='cell'>Hey</td></tr></table>
+                <table id='block' style='display:block'>
+                  <tbody style='display:block'>
+                    <tr id='short' style='display:block;border:1px solid green' height='0'>
+                      <td id='inner'>Hey</td>
+                    </tr>
+                  </tbody>
+                </table>
+                <table style='display:block'>
+                  <tr id='tall' style='display:block' height='40'><td>Hey</td></tr>
+                </table>
+                <table id='inline' style='display:inline-table'><tr><td id='kept'>Z</td></tr></table>")
+         (root (closure.engine:layout-html html :width 240 :height 200
+                                          :stylesheet "body{margin:0}"))
+         (real (closure.engine:find-box root "real"))
+         (cell (closure.engine:find-box root "cell"))
+         (block (closure.engine:find-box root "block"))
+         (short (closure.engine:find-box root "short"))
+         (inner (closure.engine:find-box root "inner"))
+         (tall (closure.engine:find-box root "tall"))
+         (inline (closure.engine:find-box root "inline"))
+         (kept (closure.engine:find-box root "kept")))
+    (check "block row height boxes" (and real cell block short inner tall inline kept))
+    (check "a table row height of zero still fits the cell"
+           (and real cell
+                (> (closure.engine:box-height cell) 8d0)
+                (> (closure.engine:box-height real) 8d0)))
+    (check "a display:block row uses height zero as the used height"
+           (and short inner
+                (~ (closure.engine:box-height short) 2d0)
+                (> (closure.engine:box-height inner) (closure.engine:box-height short))))
+    (check "a display:block table fills the containing width"
+           (and block (~ (closure.engine:box-width block) 240d0)))
+    (check "a display:block row keeps a specified height taller than the cell"
+           (and tall (~ (closure.engine:box-height tall) 40d0)))
+    (check "display:inline-table still lays out as a table"
+           (and inline kept
+                (< (closure.engine:box-width inline) 240d0)
+                (> (closure.engine:box-height kept) 8d0)))))
+
 (defun run-tests ()
   (format t "~&Closure engine tests~%")
   (test-javascript)
@@ -11694,6 +11738,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-table-border-attr)
   (test-table-border-invalid)
   (test-table-direction)
+  (test-table-block-row-height)
   (test-frameset)
   (test-embed-paint)
   (test-embed-size)
