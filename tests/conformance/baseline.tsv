@@ -139,7 +139,7 @@ html/input/value-and-size-url	PASS
 html/input/value-and-size-email	PASS
 html/input/number	PASS
 html/input/date	PASS
-html/input/month	FAIL
+html/input/month	PASS
 html/input/week	FAIL
 html/input/time	FAIL
 html/input/datetime-local	FAIL

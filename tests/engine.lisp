@@ -1449,6 +1449,40 @@
     (check "an assigned valid leap day stays in the date field"
            (equal "2024-02-29" (closure.engine::form-control-value ok)))))
 
+(defun test-month-input-value ()
+  (let* ((root (closure.engine:layout-html
+                "<input id=wide type=Month value='10000-01'>
+                 <input id=zero type=month value='0000-01'>
+                 <input id=short type=month value='2024-8'>
+                 <input id=none type=month value='2024-00'>
+                 <input id=day type=month value='2024-08-01'>
+                 <input id=ok type=month value='0001-12'>"
+                :width 700 :height 80))
+         (wide (closure.engine::box-element (closure.engine:find-box root "wide")))
+         (zero (closure.engine::box-element (closure.engine:find-box root "zero")))
+         (short (closure.engine::box-element (closure.engine:find-box root "short")))
+         (none (closure.engine::box-element (closure.engine:find-box root "none")))
+         (day (closure.engine::box-element (closure.engine:find-box root "day")))
+         (ok (closure.engine::box-element (closure.engine:find-box root "ok"))))
+    (check "a five-digit year stays in the month field"
+           (and (equal "10000-01" (closure.engine::form-control-value wide))
+                (equal "10000-01" (closure.engine::control-label wide))))
+    (check "year zero, a short month, month 00, and a trailing day empty the field"
+           (and (equal "" (closure.engine::form-control-value zero))
+                (equal "" (closure.engine::form-control-value short))
+                (equal "" (closure.engine::form-control-value none))
+                (equal "" (closure.engine::form-control-value day))
+                (equal "" (closure.engine::control-label zero))))
+    (check "year 0001 and December stay visible"
+           (equal "0001-12" (closure.engine::control-label ok)))
+    (closure.engine::set-form-control-value ok "2024-13")
+    (check "an assigned month 13 clears the month field"
+           (and (equal "" (closure.engine::form-control-value ok))
+                (equal "" (closure.engine::control-label ok))))
+    (closure.engine::set-form-control-value ok "2024-08")
+    (check "an assigned valid month stays in the month field"
+           (equal "2024-08" (closure.engine::form-control-value ok)))))
+
 (defun test-inline-image-baseline ()
   (let ((png "/tmp/closure-inline-img.png"))
     (write-solid-png png 8 8 0.8d0 0.1d0 0.1d0)
@@ -9477,6 +9511,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-email-input-value)
   (test-number-input-value)
   (test-date-input-value)
+  (test-month-input-value)
   (test-external-css)
   (test-link-rel-whitespace)
   (test-link-media)

@@ -667,7 +667,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/input/radio-group`: Keep only the last checked radio in each name and form group.
 - `html/input/number`: Sanitize number input values to valid floating-point numbers
 - `html/input/date`: Keep a valid date string and treat an invalid date as empty.
+- `html/input/month`: Keep a valid month string and treat an invalid month as empty.
 
 ## Next
 
-1. `html/input/month`
+1. `html/input/week`

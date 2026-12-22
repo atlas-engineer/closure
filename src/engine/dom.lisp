@@ -169,6 +169,36 @@ two-digit month and day, separated by hyphens, naming a real calendar day."
   (let ((value (or raw "")))
     (if (valid-date-string-p value) value "")))
 
+(defun valid-month-string-p (string)
+  "HTML valid month string: year of four or more digits and year > 0, then
+a hyphen and a two-digit month from 01 through 12."
+  (let ((n (length string))
+        (i 0))
+    (labels ((digit-at (j)
+               (and (< j n) (ascii-digit-p (char string j))))
+             (two-digits (j)
+               (when (and (digit-at j) (digit-at (1+ j)))
+                 (+ (* 10 (- (char-code (char string j)) (char-code #\0)))
+                    (- (char-code (char string (1+ j))) (char-code #\0))))))
+      (loop while (digit-at i) do (incf i))
+      (unless (and (>= i 4)
+                   (< i n)
+                   (char= (char string i) #\-))
+        (return-from valid-month-string-p nil))
+      (let ((year (parse-integer string :end i)))
+        (unless (plusp year)
+          (return-from valid-month-string-p nil))
+        (incf i)
+        (let ((month (two-digits i)))
+          (and month
+               (= n (+ i 2))
+               (<= 1 month 12)))))))
+
+(defun month-input-value (raw)
+  "A month field keeps a valid month string and otherwise is empty."
+  (let ((value (or raw "")))
+    (if (valid-month-string-p value) value "")))
+
 (defun form-control-value (el)
   "The current value of a form control. Empty string when EL is not one."
   (let ((tag (and (dom-element-p el) (dom-element-tag el))))
@@ -196,6 +226,8 @@ two-digit month and day, separated by hyphens, naming a real calendar day."
             (number-input-value (dom-attr el "value")))
            ((string= type "date")
             (date-input-value (dom-attr el "value")))
+           ((string= type "month")
+            (month-input-value (dom-attr el "value")))
            ((member type '("checkbox" "radio") :test #'string=)
             (if (dom-attr el "checked") "on" ""))
            ((member type '("submit" "button" "reset") :test #'string=)
@@ -232,6 +264,8 @@ two-digit month and day, separated by hyphens, naming a real calendar day."
             (set-dom-attr el "value" (number-input-value text)))
            ((string= type "date")
             (set-dom-attr el "value" (date-input-value text)))
+           ((string= type "month")
+            (set-dom-attr el "value" (month-input-value text)))
            (t (set-dom-attr el "value" text))))))
     text))
 
