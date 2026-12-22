@@ -6,16 +6,16 @@ cd "$(dirname "$0")/.."
 usage_guard() {
     local percent
     percent=$(timeout 30s cursor-usage | awk '
-        $1 == "API" && $2 ~ /^[0-9]+([.][0-9]+)?%$/ && $3 == "used" {
-            sub(/%$/, "", $2); value = $2; count++
+        $1 == "Cursor" && $2 == "models" && $3 ~ /^[0-9]+([.][0-9]+)?%$/ && $4 == "used" {
+            sub(/%$/, "", $3); value = $3; count++
         }
         END { if (count != 1) exit 1; print value }') || {
-        echo "Cannot determine API usage; no worker started." >&2
+        echo "Cannot determine Cursor model usage; no worker started." >&2
         return 1
     }
-    echo "API $percent% used"
-    if awk -v p="$percent" 'BEGIN { exit !(p > 95) }'; then
-        echo "DONE: API usage above 95%; paused before next feature."
+    echo "Cursor models $percent% used"
+    if awk -v p="$percent" 'BEGIN { exit !(p >= 95) }'; then
+        echo "DONE: Cursor model usage at 95%; paused before next feature."
         exit 0
     fi
 }

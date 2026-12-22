@@ -24,7 +24,7 @@ Each pass:
 7. Leave the next unfinished item at the top of Next.
 8. Commit the pass.
 
-Pause if API usage is above 95%, usage is unavailable, validation fails,
+Pause if Cursor model usage is at 95%, usage is unavailable, validation fails,
 or the worktree needs review. Passing the configured cases is a checkpoint,
 not proof of complete standards coverage.
 
