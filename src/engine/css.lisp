@@ -2527,10 +2527,10 @@ with no failing candidate. Barred controls and ordinary elements match neither."
                                    :origin :author :order 0)))
           (dolist (pair (expand-declaration :direction raw))
             (push (list (car pair) (cdr pair) decl '(0 0 0 0)) found))))
-      ;; dir=auto and bdi isolate their contents. An author unicode-bidi wins.
+      ;; dir and bdi isolate their contents. An author unicode-bidi wins.
       ;; pre and textarea resolve dir=auto separately in each paragraph.
       (when (and (not pseudo)
-                 (or (equal dir "auto")
+                 (or dir
                      (string-equal (dom-element-tag element) "bdi")))
         (let* ((plain (and (equal dir "auto")
                            (member (dom-element-tag element) '("pre" "textarea")

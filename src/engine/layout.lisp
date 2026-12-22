@@ -654,6 +654,7 @@ Indented group options count only for a list select."
                                   (line-box (layout-inline-run (nreverse pending) content-x
                                                                (+ (box-y box) bt pt flow-y)
                                                                cw style
+                                                               :container el
                                                                :first-letter (dom-element-first-letter-style el)
                                                                :lang (element-language el)
                                                                :avail-h child-h
@@ -1936,8 +1937,11 @@ Each pair shares a column, with the superscript above the subscript."
                                       do (rotatef (aref order a) (aref order b)))))))))
     (coerce order 'list)))
 
-(defun bidi-box-chain (box)
-  (bidi-isolate-chain (box-element box)))
+(defun bidi-box-chain (box &optional container)
+  (let ((el (box-element box)))
+    (bidi-isolate-chain (cond ((dom-element-p el) el)
+                              ((and el (dom-node-parent el)) (dom-node-parent el))
+                              (t container)))))
 
 (defun bidi-paragraph-level (style)
   (if (eq (computed-direction style) :rtl) 1 0))
@@ -2196,14 +2200,24 @@ character of PARAGRAPH, or LTR when none is found."
             (push box out))))
     (nreverse out)))
 
-(defun reorder-inline-line (boxes style &optional base-level)
+(defun reorder-inline-line (boxes style &optional base-level container)
   "Reorder one line by the Unicode bidi algorithm, isolating dir/bdi boxes."
   (labels ((level-style (chain)
              (if chain
                  (dom-element-style (car (last chain)))
                  style))
+           (isolate-strong-p (items)
+             (some (lambda (item)
+                     (and (eq (car item) :box)
+                          (bidi-box-first-strong (cdr item))))
+                   items))
            (direction-level (chain items)
-             (let ((st (level-style chain)))
+             (let* ((el (and chain (car (last chain))))
+                    (explicit (and el (member (html-dir-state el) '("ltr" "rtl")
+                                              :test #'equal)))
+                    (st (if (and explicit (not (isolate-strong-p items)))
+                            style
+                            (level-style chain))))
                (cond
                  ((and (integerp base-level)
                        (eq st style)
@@ -2216,7 +2230,7 @@ character of PARAGRAPH, or LTR when none is found."
              (let ((items nil))
                (loop while rest
                      for box = (car rest)
-                     for box-chain = (bidi-box-chain box)
+                     for box-chain = (bidi-box-chain box container)
                      do (cond
                           ((not (bidi-chain-prefix-p chain box-chain))
                            (return))
@@ -2270,7 +2284,7 @@ character of PARAGRAPH, or LTR when none is found."
           (incf i)))
       i)))
 
-(defun layout-inline-run (nodes x y width style &key (float-inset 0d0) (float-avoid 0d0) (float-span 0d0) avail-h first-letter lang)
+(defun layout-inline-run (nodes x y width style &key (float-inset 0d0) (float-avoid 0d0) (float-span 0d0) avail-h first-letter lang container)
   (let ((font (computed-font-size style))
         (family (computed-font-family style))
         (weight (computed-font-weight style))
@@ -2815,7 +2829,7 @@ character of PARAGRAPH, or LTR when none is found."
                             for level in (or plain-levels (make-list (length lines)))
                             collect (merge-bidi-text-runs
                                      (reorder-inline-line (trim-line-edges line style)
-                                                          style level))))
+                                                          style level container))))
           (let ((line-i 0))
           (dolist (line lines)
             (when (> line-i 0)

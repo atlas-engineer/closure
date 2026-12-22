@@ -9831,6 +9831,73 @@ mono two</pre>")
                   (< (position #\e rtl) (position bet rtl))
                   (< (position bet rtl) (position #\5 rtl)))))))
 
+(defun test-dir-isolate ()
+  (labels ((line-text (box)
+             (let ((parts nil))
+               (labels ((walk (node)
+                          (when node
+                            (when (and (eq (closure.engine::box-kind node) :text)
+                                       (plusp (length (or (closure.engine::box-text node) ""))))
+                              (push (cons (closure.engine:box-x node)
+                                          (closure.engine::box-text node))
+                                    parts))
+                            (dolist (child (closure.engine::box-children node))
+                              (walk child)))))
+                 (walk box))
+               (apply #'concatenate 'string
+                      (mapcar #'cdr (sort parts #'< :key #'car))))))
+    (let* ((html "<div id='plain' style='width:400px'>&#x05D0; <span>cd</span> 4</div>
+                  <div id='wrap' style='width:400px'>&#x05D0; <span id='rtl' dir='rtl'>cd</span> 4</div>
+                  <div id='keep' dir='ltr' style='width:400px'><span id='heb' dir='rtl'>&#x05D0;</span> 3</div>
+                  <div id='bad' style='width:400px'>&#x05D0; <span id='invalid' dir='sideways'>cd</span> 4</div>
+                  <div id='over' style='width:400px'>&#x05D0; <span id='normal' dir='rtl' style='unicode-bidi:normal'>cd</span> 4</div>")
+           (root (closure.engine:layout-html html :width 480
+                                            :stylesheet "body,div{margin:0}"))
+           (doc (closure.engine::document-tree-root
+                 (closure.engine::box-element root)))
+           (plain (line-text (closure.engine:find-box root "plain")))
+           (wrap (line-text (closure.engine:find-box root "wrap")))
+           (keep (line-text (closure.engine:find-box root "keep")))
+           (bad (line-text (closure.engine:find-box root "bad")))
+           (over (line-text (closure.engine:find-box root "over")))
+           (rtl (closure.engine::find-element-by-id doc "rtl"))
+           (heb (closure.engine::find-element-by-id doc "heb"))
+           (invalid (closure.engine::find-element-by-id doc "invalid"))
+           (normal (closure.engine::find-element-by-id doc "normal"))
+           (alef (code-char #x05d0)))
+      (check "dir isolate boxes" (and (plusp (length plain))
+                                     (plusp (length wrap))
+                                     (plusp (length keep))
+                                     (plusp (length bad))
+                                     (plusp (length over))
+                                     rtl heb invalid normal))
+      (check "without isolation a latin run keeps the following number after hebrew"
+             (< (position alef plain) (position #\4 plain)))
+      (check "an isolated dir=rtl span lets the number join the preceding rtl run"
+             (and rtl
+                  (eq (closure.engine::computed-unicode-bidi
+                       (closure.engine::dom-element-style rtl))
+                      :isolate)
+                  (< (position #\4 wrap) (position alef wrap))))
+      (check "an opposite-direction dir span stays isolated from a following number"
+             (and heb
+                  (eq (closure.engine::computed-direction
+                       (closure.engine::dom-element-style heb))
+                      :rtl)
+                  (< (position alef keep) (position #\3 keep))))
+      (check "an invalid dir value does not isolate"
+             (and invalid
+                  (not (eq (closure.engine::computed-unicode-bidi
+                            (closure.engine::dom-element-style invalid))
+                           :isolate))
+                  (< (position alef bad) (position #\4 bad))))
+      (check "author unicode-bidi normal wins over dir isolation"
+             (and normal
+                  (eq (closure.engine::computed-unicode-bidi
+                       (closure.engine::dom-element-style normal))
+                      :normal)
+                  (< (position alef over) (position #\4 over)))))))
+
 (defun test-dir-auto-pre-paragraph ()
   (labels ((line-pieces (pre)
              (let ((lines nil))
@@ -10857,6 +10924,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-bdi-direction)
   (test-dir-auto-neutral)
   (test-dir-auto-isolate)
+  (test-dir-isolate)
   (test-dir-auto-pre-paragraph)
   (test-dir-auto-textarea-paragraph)
   (test-hidden-attr)
