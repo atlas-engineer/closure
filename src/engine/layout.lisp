@@ -453,22 +453,39 @@ A replaced image does not stretch to the container the way an ordinary block doe
     (when (numberp max-v) (setf s (min s max-v)))
     s))
 
+(defun contain-inline-size-p (style)
+  "Inline-size containment keeps a box from sizing to its contents."
+  (let* ((value (and style (style-value style :contain)))
+         (text (cond ((and (consp value) (eq (car value) :raw)) (cdr value))
+                     ((stringp value) value)
+                     ((keywordp value) (string-downcase (symbol-name value)))
+                     (t nil))))
+    (when text
+      (let ((tokens (split-ws (string-downcase text))))
+        (or (member "inline-size" tokens :test #'string=)
+            (member "size" tokens :test #'string=)
+            (member "strict" tokens :test #'string=))))))
+
 (defun legend-fit-width (legend)
-  "The legend's border box, shrunk to its text the way Chromium does."
-  (let ((widest 0d0))
-    (labels ((walk (b)
-               (if (eq (box-kind b) :text)
-                   (setf widest (max widest (box-w b)))
-                   (dolist (c (box-children b)) (walk c)))))
-      (dolist (c (box-children legend)) (walk c)))
-    (let ((st (box-style legend)))
-      (+ widest
-         (if st
-             (+ (px (computed-pl st) (box-w legend))
-                (px (computed-pr st) (box-w legend))
-                (used-border-width (computed-bl st) (computed-bls st))
-                (used-border-width (computed-br st) (computed-brs st)))
-             0d0)))))
+  "The legend's border box, shrunk to its contents the way Chromium does."
+  (let ((widest 0d0)
+        (st (box-style legend)))
+    (unless (contain-inline-size-p st)
+      (labels ((walk (b)
+                 (cond ((eq (box-kind b) :text)
+                        (setf widest (max widest (box-w b))))
+                       ((box-children b)
+                        (dolist (c (box-children b)) (walk c)))
+                       (t
+                        (setf widest (max widest (box-w b)))))))
+        (dolist (c (box-children legend)) (walk c))))
+    (+ widest
+       (if st
+           (+ (px (computed-pl st) (box-w legend))
+              (px (computed-pr st) (box-w legend))
+              (used-border-width (computed-bl st) (computed-bls st))
+              (used-border-width (computed-br st) (computed-brs st)))
+           0d0))))
 
 (defun place-fieldset-legend (box)
   "Sit the legend on the fieldset's top border, then pad before the rest."

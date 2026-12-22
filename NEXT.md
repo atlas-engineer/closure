@@ -689,7 +689,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/output`: Paint an output element's scripted value as its text content
 - `html/progress`: Hide progress fallback and clamp the painted value to max
 - `html/meter`: Hide meter fallback so the ranged gauge value paints alone.
+- `html/fieldset/disabled`: Keep first-legend controls enabled in a disabled fieldset.
 
 ## Next
 
-1. `html/fieldset/disabled`
+1. `html/template`

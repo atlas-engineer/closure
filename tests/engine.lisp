@@ -1733,6 +1733,39 @@
     (check "contenteditable=false on a child of an editing host matches :read-only"
            (~ (next-height "<div contenteditable><span contenteditable=false></span>") 39d0))))
 
+(defun test-fieldset-disabled-legend ()
+  (flet ((control-width (markup id)
+           (let* ((root (closure.engine:layout-html
+                         markup :width 400
+                         :stylesheet "body{margin:0}input{width:28px}input:disabled{width:52px}"))
+                  (box (closure.engine:find-box root id)))
+             (and box (closure.engine:box-width box)))))
+    (check "a nested control in the first legend of a disabled fieldset stays enabled"
+           (~ (control-width
+               "<fieldset disabled><legend><span><input id=x></span></legend></fieldset>"
+               "x")
+              28d0))
+    (check "a control that is itself disabled stays disabled inside the first legend"
+           (~ (control-width
+               "<fieldset disabled><legend><input id=x disabled></legend></fieldset>"
+               "x")
+              52d0))
+    (check "a disabled fieldset with no legend disables its controls"
+           (~ (control-width "<fieldset disabled><input id=x></fieldset>" "x")
+              52d0))
+    (let* ((root (closure.engine:layout-html
+                  "<fieldset><legend id=l style='padding:0'><div style='width:40px;height:8px'></div></legend></fieldset>"
+                  :width 400 :stylesheet "body{margin:0}"))
+           (legend (closure.engine:find-box root "l")))
+      (check "a legend grows to a nested block"
+             (and legend (~ (closure.engine:box-width legend) 40d0))))
+    (let* ((root (closure.engine:layout-html
+                  "<fieldset><legend id=l style='padding:0;contain:inline-size'><div style='width:40px;height:8px'></div></legend></fieldset>"
+                  :width 400 :stylesheet "body{margin:0}"))
+           (legend (closure.engine:find-box root "l")))
+      (check "contain:inline-size keeps a legend from growing to a nested block"
+             (and legend (< (closure.engine:box-width legend) 40d0))))))
+
 (defun test-placeholder-shown-state ()
   (flet ((next-height (markup)
            (let* ((html (format nil "~a<div id=x></div>" markup))
@@ -10360,6 +10393,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-color-input-value)
   (test-required-state)
   (test-read-only-state)
+  (test-fieldset-disabled-legend)
   (test-placeholder-shown-state)
   (test-out-of-range-state)
   (test-invalid-state)
