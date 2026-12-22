@@ -35,55 +35,78 @@
                (and (box-tag k) (string= (box-tag k) "legend")))
              (box-children box))))
 
+(defun legend-static-origin (fieldset legend)
+  "Legend border-box origin at its static position.
+Relative insets move the legend, but the fieldset border gap stays here."
+  (let ((x (box-x legend))
+        (y (box-y legend))
+        (st (box-style legend))
+        (fst (box-style fieldset)))
+    (when (and st fst (eq (computed-position st) :relative))
+      (multiple-value-bind (bt br bb bl) (border4 fst)
+        (declare (ignore bt bb))
+        (let* ((width (box-w fieldset))
+               (content-w (max 0d0 (- width bl br
+                                      (px (computed-pl fst) width)
+                                      (px (computed-pr fst) width))))
+               (height (or (definite-length (computed-height fst) (box-h fieldset))
+                           0d0)))
+          (decf x (px (computed-left st) content-w))
+          (decf y (px (computed-top st) height)))))
+    (values x y)))
+
 (defun fieldset-border-top (box bt)
   "A fieldset's top border crosses the middle of its legend, not the box top.
 Returns the border y, the legend x, and the legend width. The legend width is
 the gap in that border. A legend shorter than the border is centered on it,
 so the border stays at the fieldset's top edge. Block margins can move the
-legend and the border apart; a relative legend still carries the border."
+legend and the border apart. The gap uses the legend's static position, so a
+relative inset moves the legend without moving the gap."
   (when (> bt 0d0)
     (let ((legend (fieldset-legend box)))
       (when legend
         (multiple-value-bind (legend-off border-off)
             (fieldset-legend-block-offsets box legend)
-          (values (+ (box-y legend) (- border-off legend-off))
-                  (box-x legend)
-                  (box-w legend)))))))
+          (multiple-value-bind (legend-x legend-y)
+              (legend-static-origin box legend)
+            (values (+ legend-y (- border-off legend-off))
+                    legend-x
+                    (box-w legend))))))))
 
-(defun fill-rect-outside-legend (cr x y w h legend)
-  "Fill a border rectangle, leaving out the legend border box."
-  (when (and (> w 0.5d0) (> h 0.5d0))
-    (if (null legend)
-        (progn
-          (cairo-rectangle cr x y w h)
-          (cairo-fill cr))
-        (let* ((x2 (+ x w))
-               (y2 (+ y h))
-               (lx (box-x legend))
-               (ly (box-y legend))
-               (lx2 (+ lx (box-w legend)))
-               (ly2 (+ ly (box-h legend))))
-          (if (or (>= lx x2) (>= x lx2) (>= ly y2) (>= y ly2)
-                  (<= (box-w legend) 0d0) (<= (box-h legend) 0d0))
-              (progn
-                (cairo-rectangle cr x y w h)
-                (cairo-fill cr))
-              (let ((ix1 (max x lx))
-                    (iy1 (max y ly))
-                    (ix2 (min x2 lx2))
-                    (iy2 (min y2 ly2)))
-                (when (> iy1 y)
-                  (cairo-rectangle cr x y w (- iy1 y))
-                  (cairo-fill cr))
-                (when (< iy2 y2)
-                  (cairo-rectangle cr x iy2 w (- y2 iy2))
-                  (cairo-fill cr))
-                (when (> ix1 x)
-                  (cairo-rectangle cr x iy1 (- ix1 x) (- iy2 iy1))
-                  (cairo-fill cr))
-                (when (< ix2 x2)
-                  (cairo-rectangle cr ix2 iy1 (- x2 ix2) (- iy2 iy1))
-                  (cairo-fill cr))))))))
+(defun fill-rect-outside-legend (cr x y w h fieldset)
+  "Fill a border rectangle, leaving out the legend's static border box."
+  (let ((legend (and fieldset (fieldset-legend fieldset))))
+    (when (and (> w 0.5d0) (> h 0.5d0))
+      (if (null legend)
+          (progn
+            (cairo-rectangle cr x y w h)
+            (cairo-fill cr))
+          (multiple-value-bind (lx ly) (legend-static-origin fieldset legend)
+            (let* ((x2 (+ x w))
+                   (y2 (+ y h))
+                   (lx2 (+ lx (box-w legend)))
+                   (ly2 (+ ly (box-h legend))))
+              (if (or (>= lx x2) (>= x lx2) (>= ly y2) (>= y ly2)
+                      (<= (box-w legend) 0d0) (<= (box-h legend) 0d0))
+                  (progn
+                    (cairo-rectangle cr x y w h)
+                    (cairo-fill cr))
+                  (let ((ix1 (max x lx))
+                        (iy1 (max y ly))
+                        (ix2 (min x2 lx2))
+                        (iy2 (min y2 ly2)))
+                    (when (> iy1 y)
+                      (cairo-rectangle cr x y w (- iy1 y))
+                      (cairo-fill cr))
+                    (when (< iy2 y2)
+                      (cairo-rectangle cr x iy2 w (- y2 iy2))
+                      (cairo-fill cr))
+                    (when (> ix1 x)
+                      (cairo-rectangle cr x iy1 (- ix1 x) (- iy2 iy1))
+                      (cairo-fill cr))
+                    (when (< ix2 x2)
+                      (cairo-rectangle cr ix2 iy1 (- x2 ix2) (- iy2 iy1))
+                      (cairo-fill cr))))))))))
 
 (defun fill-rect (cr x y w h color)
   (when (and (> w 0.5d0) (> h 0.5d0))
@@ -113,8 +136,7 @@ color. The top of that groove crosses the legend and stops behind it."
                  (h (box-h box)))
             (multiple-value-bind (legend-y legend-x legend-w)
                 (fieldset-border-top box bt)
-              (let* ((legend (fieldset-legend box))
-                     (y0 (float (round (or legend-y y)) 1d0))
+              (let* ((y0 (float (round (or legend-y y)) 1d0))
                      ;; The outer pixel is the last one whose center lies inside the box.
                      (y1 (float (floor (- (+ y h) 0.5d0)) 1d0))
                      (gap-l (if legend-y (max x (min (+ x w) legend-x)) x))
@@ -125,7 +147,7 @@ color. The top of that groove crosses the legend and stops behind it."
                 (flet ((groove (rx ry rw rh color)
                          (when (and (> rw 0.5d0) (> rh 0.5d0))
                            (set-color cr color)
-                           (fill-rect-outside-legend cr rx ry rw rh legend))))
+                           (fill-rect-outside-legend cr rx ry rw rh box))))
                   (groove x y0 1d0 side-h dark)
                   (groove (1+ x) y0 1d0 side-h light)
                   (groove (+ x w -2d0) y0 1d0 side-h dark)
@@ -218,15 +240,15 @@ The normal border is omitted while that image is drawn. Returns T when painted."
          (equal (color-or (computed-btc st) st) (color-or (computed-blc st) st)))))
 
 (defun clip-outside-legend (cr box)
-  "Keep later painting off the legend border box. Caller saves and restores."
+  "Keep later painting off the legend's static border box. Caller saves and restores."
   (let ((legend (fieldset-legend box)))
     (when legend
       (cairo-set-fill-rule cr 1)
       (cairo-rectangle cr
                        (- (box-x box) 1d0) (- (box-y box) 1d0)
                        (+ (box-w box) 2d0) (+ (box-h box) 2d0))
-      (cairo-rectangle cr (box-x legend) (box-y legend)
-                       (box-w legend) (box-h legend))
+      (multiple-value-bind (lx ly) (legend-static-origin box legend)
+        (cairo-rectangle cr lx ly (box-w legend) (box-h legend)))
       (cairo-clip cr)
       (cairo-set-fill-rule cr 0))))
 
@@ -269,7 +291,6 @@ starts at the border through its legend, and the legend leaves a gap."
     (when (and st (box-element box) (> w 0d0) (> h 0d0)
                (not (paint-rounded-border cr box)))
       (multiple-value-bind (bt br bb bl) (border4 st)
-        (let ((legend (fieldset-legend box)))
         (flet ((side (bw color style x1 y1 ww hh horizontal)
                  (when (and (> bw 0d0) (> ww 0d0) (> hh 0d0)
                             (not (member style '(:none :hidden nil))))
@@ -334,9 +355,9 @@ starts at the border through its legend, and the legend leaves a gap."
                                     (fill-rect-outside-legend
                                      cr px py
                                      (max 1d0 (- (float (round (+ x1 ww)) 1d0) px))
-                                     (max 1d0 bw) legend)
+                                     (max 1d0 bw) box)
                                     (fill-rect-outside-legend
-                                     cr px py (max 1d0 bw) (max 1d0 hh) legend)))
+                                     cr px py (max 1d0 bw) (max 1d0 hh) box)))
                               (progn
                                 (cairo-rectangle cr (+ x1 (/ bw 2d0)) (+ y1 (/ bw 2d0))
                                                  (max 0d0 (- ww bw)) (max 0d0 (- hh bw)))
@@ -377,7 +398,7 @@ starts at the border through its legend, and the legend leaves a gap."
                   (multiple-value-bind (c s) (tone (computed-blc st) (computed-bls st) nil)
                     (side bl c s x top-y bl side-h nil))
                   (multiple-value-bind (c s) (tone (computed-brc st) (computed-brs st) t)
-                    (side br c s (+ x w (- br)) top-y br side-h nil))))))))))))
+                    (side br c s (+ x w (- br)) top-y br side-h nil)))))))))))
 
 (defun paint-outline (cr box)
   "Draw an outline outside the border box. It does not change layout."

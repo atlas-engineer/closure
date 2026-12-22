@@ -7127,14 +7127,30 @@ two</xmp><p id='n' style='width:40px'><nobr id='nb'>nobr text</nobr></p>"
                    (+ (closure.engine:box-x field) 8d0))
                 (~ (closure.engine:box-y legend)
                    (+ (closure.engine:box-y field) 14d0))))
-    (multiple-value-bind (r g b) (png-rgb path 4 20)
-      (check "the thick top border stays red beside a relatively shifted legend"
+    (multiple-value-bind (r g b) (png-rgb path 50 20)
+      (check "the thick top border stays red beside the static legend gap"
              (and (> r 240) (< g 20) (< b 20))))
-    (multiple-value-bind (r g b) (png-rgb path 20 4)
-      (check "the gap follows the legend through the full border thickness"
+    (multiple-value-bind (r g b) (png-rgb path 4 4)
+      (check "the gap stays at the legend's static position through the border"
              (and (> r 250) (> g 250) (> b 250))))
-    (multiple-value-bind (r g b) (png-rgb path 20 24)
-      (check "the relatively shifted legend paints over its border gap"
+    (multiple-value-bind (r g b) (png-rgb path 44 20)
+      (check "the relatively shifted legend paints over the border"
+             (and (< r 20) (> g 240) (< b 20))))))
+
+(defun test-legend-position-relative ()
+  (let* ((html "<p>There should be no red.</p>
+                <div style='position:absolute;left:208px;width:100px;height:100px;background:red;z-index:-1'></div>
+                <fieldset style='border:100px solid #0f0;width:200px;padding:0;margin:0'>
+                  <legend style='position:relative;left:100px;width:100px;height:100px;padding:0'></legend>
+                </fieldset>")
+         (path "/tmp/closure-engine-legend-position-relative.png")
+         (root (closure.engine:render-html html :width 800 :height 600
+                                          :stylesheet "body{margin:0}"
+                                          :output path)))
+    (check "a relative legend fieldset still lays out"
+           (not (null root)))
+    (multiple-value-bind (r g b) (png-rgb path 220 80)
+      (check "a relative legend leaves no red showing through the fieldset"
              (and (< r 20) (> g 240) (< b 20))))))
 
 (defun test-legend-auto-margins ()
@@ -12377,6 +12393,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-legend-out-of-flow)
   (test-fieldset-border-gap-margin)
   (test-fieldset-border-gap-relative)
+  (test-legend-position-relative)
   (test-legend-auto-margins)
   (test-legend-block-margins)
   (test-legend-margin-content-edge)

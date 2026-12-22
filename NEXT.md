@@ -731,7 +731,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/wpt/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-block-margins.html`: Keep legend content margins and paint a negative z-index layer behind the fieldset
 - `html/wpt/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-display-rendering.html`: Blockify rendered legends and keep table-cell children in one row
 - `html/wpt/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-list-item-numbering.html`: Number list-item legends in source order and close the gap they leave
+- `html/wpt/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-position-relative.html`: Keep the fieldset border gap at a relative legend's static position
 
 ## Next
 
-1. `html/wpt/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-position-relative.html`
+1. `html/wpt/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-tall.html`
