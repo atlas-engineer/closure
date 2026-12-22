@@ -220,16 +220,43 @@ script element after style and layout. Left unset until that engine exists.")
     (or (zerop (length media))
         (media-matches media width height))))
 
+(defun html5-quirks-p (document)
+  "True when DOCUMENT is in quirks mode. A missing or legacy doctype is quirks."
+  (let ((dt (find :document-type (slot-value document 'html5-parser::child-nodes)
+                  :key #'html5-parser::node-type)))
+    (cond
+      ((null dt) t)
+      ((not (string-equal (or (html5-parser::node-name dt) "") "html")) t)
+      (t (let ((public (string-downcase (or (html5-parser::node-public-id dt) "")))
+               (system (html5-parser::node-system-id dt)))
+           (or (and (plusp (length public))
+                    (cl-ppcre:scan html5-parser::+quirks-mode-doctypes-regexp+ public))
+               (member public '("-//w3o//dtd w3 html strict 3.0//en//"
+                                "-/w3c/dtd html 4.0 transitional/en"
+                                "html")
+                       :test #'string=)
+               (and (null system)
+                    (or (search "-//w3c//dtd html 4.01 frameset//" public)
+                        (search "-//w3c//dtd html 4.01 transitional//" public)))
+               (and system
+                    (string-equal system
+                                  "http://www.ibm.com/data/dtd/v11/ibmxhtml1-transitional.dtd"))))))))
+
 (defun layout-html (html &key (width 1024) (height 768) (stylesheet "") (time 0d0) base)
   "Parse HTML, cascade CSS, and lay the document out. Returns the root box."
   (let* ((*viewport-width* (float width 1d0))
          (*viewport-height* (float height 1d0))
          (*root-font-size* 16d0)
          (source (or html ""))
-         (doc (import-document (html5-parser:parse-html5 source)))
+         (parsed (html5-parser:parse-html5 source))
+         (doc (import-document parsed))
          (html-el (or (find-element doc "html")
                       (first (element-children doc))))
          (sheets (list (parse-stylesheet *ua-css* :origin :ua :width width :height height))))
+    (when (html5-quirks-p parsed)
+      (setf sheets (append sheets
+                           (list (parse-stylesheet "li { list-style-position: inside; }"
+                                                   :origin :ua :width width :height height)))))
     (unless html-el
       (return-from layout-html nil))
     (let ((*document-base* (effective-base doc (or base *document-base*))))

@@ -2946,6 +2946,7 @@ NONE is valid on LI and ignored on OL and UL."
     (:border-left-color (computed-blc style))
     (:color (computed-color style))
     (:background-color (computed-background style))
+    (:list-style-position (computed-list-style-position style))
     (:align-self (cons (computed-align-self style) (computed-align-self-safe style)))
     (:justify-self (cons (computed-justify-self style) (computed-justify-self-safe style)))
     (t nil)))

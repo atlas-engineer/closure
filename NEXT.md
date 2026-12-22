@@ -707,7 +707,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/wpt/rendering/non-replaced-elements/form-controls/select-sizing-001.html`: Honor CSS transparent so hidden select labels do not paint
 - `html/wpt/rendering/non-replaced-elements/form-controls/text-transform.html`: Reset form-control text-transform unless the control sets it
 - `html/wpt/rendering/non-replaced-elements/lists/li-type-supported.html`: Honor li type=none as list-style-type none
+- `html/wpt/rendering/non-replaced-elements/lists/list-style-position-quirks-mode.html`: Put list markers inside the item in quirks mode
 
 ## Next
 
-1. `html/wpt/rendering/non-replaced-elements/lists/list-style-position-quirks-mode.html`
+1. `html/wpt/rendering/non-replaced-elements/lists/ol-type-unsupported-circle.html`

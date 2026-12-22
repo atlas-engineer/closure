@@ -191,7 +191,7 @@
 (html-by-tag
  '("ul" "menu" "dir")
  (lambda (tag)
-   (let ((item (test-box (format nil "<~a><li id=x>item</li></~a>" tag tag))))
+   (let ((item (test-box (format nil "<!DOCTYPE html><~a><li id=x>item</li></~a>" tag tag))))
      (and (eq (box-marker item) :disc) (= (box-x (html-word item "item")) 40)))))
 
 (deftest "html/ol/reversed"

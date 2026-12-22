@@ -3032,7 +3032,7 @@ b</div>"
       (check "plain letter is not struck" (not (dark plain -5))))))
 
 (defun test-list-markers ()
-  (let* ((html "<ol><li id='a'>One</li><li id='b'>Two</li></ol>
+  (let* ((html "<!DOCTYPE html><ol><li id='a'>One</li><li id='b'>Two</li></ol>
                 <ul><li id='c'>Dot</li><li id='d'>Dot</li></ul>")
          (out "/tmp/closure-engine-lists.png")
          (root (closure.engine:render-html html :width 220 :height 160 :output out
@@ -5382,7 +5382,7 @@ two</xmp><p id='n' style='width:40px'><nobr id='nb'>nobr text</nobr></p>"
 (defun test-circle-marker ()
   (let ((path "/tmp/closure-engine-circle.png"))
     (closure.engine:render-html
-     "<ul type='circle' style='margin:0;padding-left:40px'><li>Ring</li></ul>"
+     "<!DOCTYPE html><ul type='circle' style='margin:0;padding-left:40px'><li>Ring</li></ul>"
      :width 120 :height 40
      :stylesheet "body{margin:0}"
      :output path)
@@ -6401,7 +6401,7 @@ two</xmp><p id='n' style='width:40px'><nobr id='nb'>nobr text</nobr></p>"
 (defun test-ordered-marker ()
   (let* ((path "/tmp/closure-engine-ol.png")
          (root (closure.engine:render-html
-                "<ol><li id='a'>Alpha</li><li>Beta</li></ol>"
+                "<!DOCTYPE html><ol><li id='a'>Alpha</li><li>Beta</li></ol>"
                 :width 400 :height 80
                 :stylesheet "body{margin:0;font-size:16px}"
                 :output path))
@@ -7621,7 +7621,7 @@ mono two</pre>")
                             (dolist (c (closure.engine::box-children b)) (walk c)))))
                  (walk root))
                found)))
-    (let* ((html "<ul>
+    (let* ((html "<!DOCTYPE html><ul>
                     <li id='out'>Outside</li>
                     <li id='in' style='list-style-position:inside'>Inside</li>
                   </ul>")
@@ -7657,7 +7657,7 @@ mono two</pre>")
                (and (> r 240) (> g 240) (> b 240)))))))
 
 (defun test-list-style-square ()
-  (let* ((html "<ul>
+  (let* ((html "<!DOCTYPE html><ul>
                   <li id='disc'>Disc</li>
                   <li id='sq' style='list-style-type:square'>Square</li>
                 </ul>")
@@ -7679,7 +7679,7 @@ mono two</pre>")
         (check "a square fills its corner" (and (< r 160) (< g 160) (< b 160)))))))
 
 (defun test-list-style-circle ()
-  (let* ((html "<ul>
+  (let* ((html "<!DOCTYPE html><ul>
                   <li id='disc'>Disc</li>
                   <li id='ring' style='list-style-type:circle'>Circle</li>
                 </ul>")
@@ -7706,7 +7706,7 @@ mono two</pre>")
 (defun test-list-style-image ()
   (let ((png "/tmp/closure-list-marker.png"))
     (write-solid-png png 4 4 0.1d0 0.2d0 0.9d0)
-    (let* ((html (format nil "<ul>
+    (let* ((html (format nil "<!DOCTYPE html><ul>
                   <li id='disc'>Disc</li>
                   <li id='pic' style='list-style-image:url(\"~A\")'>Picture</li>
                 </ul>" png))
@@ -7733,7 +7733,7 @@ mono two</pre>")
 (defun test-list-style-image-none ()
   (let ((png "/tmp/closure-list-marker.png"))
     (write-solid-png png 4 4 0.1d0 0.2d0 0.9d0)
-    (let* ((html (format nil "<ul style='list-style-image:url(\"~A\")'>
+    (let* ((html (format nil "<!DOCTYPE html><ul style='list-style-image:url(\"~A\")'>
                   <li id='pic'>Picture</li>
                   <li id='off' style='list-style-image:none'>Off</li>
                 </ul>" png))
@@ -10501,6 +10501,43 @@ mono two</pre>")
       (check "ol type=none keeps a decimal marker"
              (and item (string= (closure.engine::box-marker item) "1."))))))
 
+(defun test-list-style-position-quirks ()
+  (labels ((word-x (root text)
+             (let ((found nil))
+               (labels ((walk (b)
+                          (when b
+                            (when (and (eq (closure.engine::box-kind b) :text)
+                                       (string= (or (closure.engine::box-text b) "") text))
+                              (setf found b))
+                            (dolist (c (closure.engine::box-children b)) (walk c)))))
+                 (walk root))
+               (and found (closure.engine:box-x found)))))
+    (let* ((quirks (closure.engine:layout-html
+                    "<li id='q'>quirks</li>" :width 240 :stylesheet "body{margin:0}"))
+           (standards (closure.engine:layout-html
+                       "<!DOCTYPE html><li id='s'>standards</li>"
+                       :width 240 :stylesheet "body{margin:0}"))
+           (outside (closure.engine:layout-html
+                     "<li id='o' style='list-style-position:outside'>outside</li>"
+                     :width 240 :stylesheet "body{margin:0}"))
+           (initial (closure.engine:layout-html
+                     "<li id='i' style='list-style-position:initial'>initial</li>"
+                     :width 240 :stylesheet "body{margin:0}"))
+           (q (closure.engine:find-box quirks "q"))
+           (s (closure.engine:find-box standards "s"))
+           (o (closure.engine:find-box outside "o"))
+           (i (closure.engine:find-box initial "i")))
+      (check "quirks and standards list items" (and q s o i))
+      (check "quirks mode puts an unspecified marker inside"
+             (closure.engine::box-marker-inside q))
+      (check "standards mode keeps an unspecified marker outside"
+             (not (closure.engine::box-marker-inside s)))
+      (check "quirks outside and initial keep the marker outside"
+             (and (not (closure.engine::box-marker-inside o))
+                  (not (closure.engine::box-marker-inside i))))
+      (check "a quirks inside marker pushes the item text in"
+             (> (word-x quirks "quirks") (word-x standards "standards"))))))
+
 (defun test-nowrap-attr ()
   (let* ((html "<table id='wide' style='width:40px'><tr><td id='a' nowrap>one two three</td></tr></table>
                 <table id='wrap' style='width:40px'><tr><td id='b'>one two three</td></tr></table>
@@ -11240,6 +11277,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-br-clear)
   (test-list-type-attr)
   (test-li-type-attr)
+  (test-list-style-position-quirks)
   (test-nowrap-attr)
   (test-hr-size)
   (test-hr-width-center)
