@@ -715,7 +715,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/wpt/rendering/non-replaced-elements/tables/table-direction.html`: Reverse table columns when direction is rtl
 - `html/wpt/rendering/non-replaced-elements/tables/table-row-height.html`: Honor table display so block rows use the height attribute
 - `html/wpt/rendering/non-replaced-elements/tables/table-width-s.html`: Treat a zero table width attribute as auto
+- `html/wpt/rendering/non-replaced-elements/the-br-element/br-clear-presentational-hints.html`: Clear following blocks after br clear and clamp flex max-width
 
 ## Next
 
-1. `html/wpt/rendering/non-replaced-elements/the-br-element/br-clear-presentational-hints.html`
+1. `html/wpt/rendering/non-replaced-elements/the-fieldset-and-legend-elements/absolute-fixed-in-legend.html`

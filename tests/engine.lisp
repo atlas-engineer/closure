@@ -10657,6 +10657,33 @@ mono two</pre>")
                   (< (closure.engine:box-y authored) 20d0)
                   (> (closure.engine:box-x authored) 30d0))))))
 
+(defun test-br-clear-following-block ()
+  (labels ((at (html id)
+             (closure.engine:find-box
+              (closure.engine:layout-html html :width 200
+                                         :stylesheet "body{margin:0;line-height:0}")
+              id)))
+    (let ((below (at "<div style='float:right;width:40px;height:40px'></div><br clear='all'><div id='a' style='width:40px;height:10px'></div>" "a"))
+          (both (at "<div style='float:left;width:40px;height:40px'></div><br clear='both'><div id='b' style='width:40px;height:10px'></div>" "b"))
+          (plain (at "<div style='float:right;width:40px;height:40px'></div><br><div id='c' style='width:40px;height:10px'></div>" "c"))
+          (left-only (at "<div style='float:right;width:40px;height:40px'></div><br clear='left'><div id='d' style='width:40px;height:10px'></div>" "d")))
+      (check "cleared following blocks" (and below both plain left-only))
+      (check "br clear=all starts a following block below a right float"
+             (and below (>= (closure.engine:box-y below) 38d0)))
+      (check "br clear=both starts a following block below a left float"
+             (and both (>= (closure.engine:box-y both) 38d0)))
+      (check "a plain br leaves the following block at the float top"
+             (and plain (< (closure.engine:box-y plain) 20d0)))
+      (check "br clear=left leaves a block beside a right float"
+             (and left-only (< (closure.engine:box-y left-only) 20d0)))))
+  (let* ((html "<div id='row' style='display:flex;max-width:100px;height:20px'>
+                  <div id='kid' style='width:25px;height:20px'></div>
+                </div>")
+         (root (closure.engine:layout-html html :width 240 :stylesheet "body{margin:0}"))
+         (row (closure.engine:find-box root "row")))
+    (check "a flex container honors a pixel max-width"
+           (and row (~ (closure.engine:box-width row) 100d0)))))
+
 (defun test-list-type-attr ()
   (let* ((html "<ol type='a' start='3'><li id='a'>One</li><li id='b'>Two</li></ol>
                 <ol type='I'><li id='r' value='4'>Four</li><li id='s'>Five</li></ol>
@@ -11678,6 +11705,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-image-border)
   (test-hspace)
   (test-br-clear)
+  (test-br-clear-following-block)
   (test-list-type-attr)
   (test-li-type-attr)
   (test-ol-circle-type-ignored)

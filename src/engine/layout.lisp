@@ -3239,6 +3239,12 @@ character of PARAGRAPH, or LTR when none is found."
                       (box-children lb) line)
                 (push lb line-boxes)
                 (incf yy lh-line)))))
+          ;; A clearing br records the next line start past the floats.
+          ;; When that br ends the inline run, keep the clearance in the
+          ;; used height so a following block starts below those floats.
+          (let ((cleared (car (last next-starts))))
+            (when (and cleared (> cleared (- yy y)))
+              (setf yy (+ y cleared))))
           (make-box :kind :block :style style :x x :y y :w width
                     :h (- yy y) :children (nreverse line-boxes)))))))
 
@@ -3531,17 +3537,17 @@ counts down from the length or from start, and li value resets the sequence."
                                   (if row
                                       (layout-element it 0d0 0d0 main avail-h nil)
                                       (layout-element it 0d0 0d0 cw main nil)))
-                                 (t
-                                  (let ((text (if (dom-text-p it) (dom-text-text it) (second it))))
-                                    (make-box :kind :text :style style :text text
-                                              :w (if row
-                                                     main
-                                                     (text-advance text
-                                                                   (computed-font-size style)
-                                                                   (computed-font-family style)
-                                                                   (computed-font-weight style)
-                                                                   (computed-font-style style)))
-                                              :h (if row (used-line-height style) main)))))))
+                                (t
+                                 (let ((text (if (dom-text-p it) (dom-text-text it) (second it))))
+                                   (make-box :kind :text :style style :text text
+                                             :w (if row
+                                                    main
+                                                    (text-advance text
+                                                                  (computed-font-size style)
+                                                                  (computed-font-family style)
+                                                                  (computed-font-weight style)
+                                                                  (computed-font-style style)))
+                                             :h (if row (used-line-height style) main)))))))
                           (when child
                             (let ((cross (if row (box-h child) (box-w child))))
                               (when (and cross-definite
@@ -3702,15 +3708,30 @@ counts down from the length or from start, and li value resets the sequence."
   (place-box child x y)
   child)
 
+(defun percentage-size-p (value)
+  "True when VALUE is a percentage or a calc that still depends on one."
+  (labels ((walk (expr)
+             (cond ((and (consp expr) (eq (car expr) :%)) t)
+                   ((consp expr) (some #'walk (cdr expr)))
+                   (t nil))))
+    (walk value)))
+
 (defun layout-flex (el x y avail-w avail-h containing &key shrink)
   (declare (ignore containing))
   (let* ((style (dom-element-style el))
          (box (make-element-box el :flex style)))
-    (multiple-value-bind (bw ml mr cw) (solve-width style avail-w)
-      (declare (ignore mr))
+    (multiple-value-bind (bw0 ml mr cw0) (solve-width style avail-w)
+      (declare (ignore mr cw0))
       (multiple-value-bind (bt br bb bl) (border4 style)
         (multiple-value-bind (pt pr pb pl) (pad4 style avail-w)
-          (let* ((dir (computed-flex-direction style))
+          (let* ((min-w (definite-length (computed-min-width style) avail-w))
+                 ;; A percentage max-width on a flex item is resolved again
+                 ;; against the item's used main size, which shrinks it twice.
+                 (max-w (unless (percentage-size-p (computed-max-width style))
+                          (definite-length (computed-max-width style) avail-w)))
+                 (bw (clamp-size bw0 (or min-w 0d0) max-w))
+                 (cw (max 0d0 (- bw bl br pl pr)))
+                 (dir (computed-flex-direction style))
                  (row (member dir '(:row :row-reverse)))
                  (rev (member dir '(:row-reverse :column-reverse)))
                  (inner (if row cw (or (definite-length (computed-height style) avail-h) cw)))
