@@ -292,8 +292,8 @@ css/values/font-relative	FAIL
 css/values/line-relative	FAIL
 css/values/viewport-extrema	FAIL
 css/values/dynamic-viewport	FAIL
-css/values/calc-precedence	FAIL
-css/values/calc-parentheses	FAIL
+css/values/calc-precedence	PASS
+css/values/calc-parentheses	PASS
 css/values/calc-incompatible	FAIL
 css/values/calc-negative-clamped	PASS
 css/values/min-max	FAIL

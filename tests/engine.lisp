@@ -255,18 +255,21 @@
                   <div id='c2' style='height:12px;background:#222'></div>
                   <div id='c3' style='height:12px;background:#333'></div>
                 </div>
-                <div id='calc' style='width:calc(100% - 40px);height:8px;margin-left:var(--g);background:#00c'></div>")
+                <div id='calc' style='width:calc(100% - 40px);height:8px;margin-left:var(--g);background:#00c'></div>
+                <div id='half' style='width:calc((160px / 2) - (20px / 2));height:8px'></div>")
          (root (closure.engine:layout-html html :width 200 :height 200 :stylesheet "body{margin:0}"))
          (g (closure.engine:find-box root "g"))
          (c1 (closure.engine:find-box root "c1"))
          (c2 (closure.engine:find-box root "c2"))
          (c3 (closure.engine:find-box root "c3"))
-         (calc (closure.engine:find-box root "calc")))
-    (check "grid boxes" (and g c1 c2 c3 calc))
+         (calc (closure.engine:find-box root "calc"))
+         (half (closure.engine:find-box root "half")))
+    (check "grid boxes" (and g c1 c2 c3 calc half))
     (check "grid col 1" (~ (closure.engine:box-x c1) (closure.engine:box-x g)))
     (check "grid col 2" (~ (closure.engine:box-x c2) (+ (closure.engine:box-x g) 100d0)))
     (check "grid row 2" (> (closure.engine:box-y c3) (closure.engine:box-y c1)))
     (check "calc width" (~ (closure.engine:box-width calc) 160d0))
+    (check "calc division" (~ (closure.engine:box-width half) 70d0))
     (check "var margin" (~ (closure.engine:box-x calc) 10d0))))
 
 (defun test-absolute-and-media ()
@@ -7325,6 +7328,83 @@ two</xmp><p id='n' style='width:40px'><nobr id='nb'>nobr text</nobr></p>"
     (check "a legend outside a fieldset keeps an inline width"
            (and outside (< (closure.engine:box-width outside) 80d0)))))
 
+(defun test-legend-tall-fieldset ()
+  (let* ((html "<fieldset id='short' style='margin:0;border:10px solid green;padding:0;height:8px;width:80px'>
+                  <legend id='sl' style='margin:0;padding:0;width:12px;height:50px'></legend>
+                  <div id='sc' style='margin:0;height:6px'></div>
+                </fieldset>
+                <fieldset id='roomy' style='margin:0;border:10px solid green;padding:4px;height:40px;width:80px'>
+                  <legend id='rl' style='margin:0;padding:0;width:12px;height:16px'></legend>
+                  <div id='rc' style='margin:0;height:6px'></div>
+                </fieldset>
+                <fieldset id='fit' style='margin:0;border:16px solid green;padding:0;height:0;width:32px'>
+                  <legend id='fl' style='margin:0;padding:0;width:12px;height:32px'></legend>
+                </fieldset>")
+         (root (closure.engine:layout-html html :width 160 :height 220
+                                          :stylesheet "body{margin:0}"))
+         (short (closure.engine:find-box root "short"))
+         (short-legend (closure.engine:find-box root "sl"))
+         (short-content (closure.engine:find-box root "sc"))
+         (roomy (closure.engine:find-box root "roomy"))
+         (roomy-legend (closure.engine:find-box root "rl"))
+         (roomy-content (closure.engine:find-box root "rc"))
+         (fit (closure.engine:find-box root "fit"))
+         (fit-legend (closure.engine:find-box root "fl")))
+    (check "tall legend fieldset boxes"
+           (and short short-legend short-content roomy roomy-legend roomy-content
+                fit fit-legend))
+    (check "a tall legend consumes a short specified height and leaves room for both borders"
+           (and short short-legend
+                (~ (closure.engine:box-height short) 40d0)
+                (~ (closure.engine:box-y short-legend) (closure.engine:box-y short))))
+    (check "content stays below a tall legend that overflowed the specified height"
+           (and short short-content short-legend
+                (~ (closure.engine:box-y short-content)
+                   (+ (closure.engine:box-y short-legend) 50d0))))
+    (check "a specified height that already fits the shifted frame stays"
+           (and roomy (~ (closure.engine:box-height roomy) 68d0)))
+    (check "content in a roomy fieldset still follows the legend"
+           (and roomy roomy-content roomy-legend
+                (>= (closure.engine:box-y roomy-content)
+                    (+ (closure.engine:box-y roomy-legend)
+                       (closure.engine:box-height roomy-legend)))))
+    (check "a legend that fits a specified height does not grow the fieldset"
+           (and fit fit-legend
+                (~ (closure.engine:box-height fit) 32d0)
+                (~ (closure.engine:box-height fit-legend) 32d0))))
+  (let* ((html "<fieldset style='margin:0;border:10px solid green;padding:0;height:8px;width:80px;background:red'>
+                  <legend style='margin:0;padding:0;width:12px;height:50px;background:lime'></legend>
+                  HELLO
+                </fieldset>")
+         (path "/tmp/closure-engine-legend-tall.png")
+         (root (closure.engine:render-html html :width 120 :height 90
+                                          :stylesheet "body{margin:0;color:black}"
+                                          :output path)))
+    (let ((hello nil))
+      (labels ((walk (b)
+                 (when (and (eq (closure.engine::box-kind b) :text)
+                            (string= (or (closure.engine::box-text b) "") "HELLO"))
+                   (setf hello b))
+                 (dolist (c (closure.engine::box-children b)) (walk c))))
+        (walk root))
+      (check "tall legend overflow text"
+             (and hello (>= (closure.engine:box-y hello) 50d0)))
+      (when hello
+        (let ((red nil)
+              (x0 (floor (closure.engine:box-x hello)))
+              (y0 (floor (closure.engine:box-y hello)))
+              (x1 (ceiling (+ (closure.engine:box-x hello)
+                              (closure.engine:box-width hello))))
+              (y1 (ceiling (+ (closure.engine:box-y hello)
+                              (closure.engine:box-height hello)))))
+          (loop for y from y0 below y1 do
+            (loop for x from x0 below x1 do
+              (multiple-value-bind (r g b) (png-rgb path x y)
+                (when (and (> r 200) (< g 40) (< b 40))
+                  (setf red t)))))
+          (check "overflowed fieldset text does not paint the fieldset background"
+                 (not red)))))))
+
 (defun test-fieldset-border-radius-alpha ()
   (let* ((html "<fieldset id='f' style='margin:0;padding:0;width:80px;height:40px;border:6px solid rgba(255,0,0,0.9);border-radius:12px;background:#008000'>
                   <legend id='l' style='margin:0;padding:0;width:24px;height:30px'></legend>
@@ -12398,6 +12478,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-legend-block-margins)
   (test-legend-margin-content-edge)
   (test-legend-display-blockify)
+  (test-legend-tall-fieldset)
   (test-fieldset-border-radius-alpha)
   (test-all-initial-fieldset)
   (test-fieldset-containing-block)

@@ -732,7 +732,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/wpt/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-display-rendering.html`: Blockify rendered legends and keep table-cell children in one row
 - `html/wpt/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-list-item-numbering.html`: Number list-item legends in source order and close the gap they leave
 - `html/wpt/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-position-relative.html`: Keep the fieldset border gap at a relative legend's static position
+- `html/wpt/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-tall.html`: Grow a specified fieldset when a tall legend overflows it
 
 ## Next
 
-1. `html/wpt/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-tall.html`
+1. `html/wpt/rendering/non-replaced-elements/the-frameset-and-frame-elements/frameset-visibility-hidden.html`

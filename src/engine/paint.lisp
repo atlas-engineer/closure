@@ -2018,6 +2018,8 @@ but paint a 1px gray rounded edge around the background."
                   (cairo-fill cr))))))))))
 
 (defvar *iframe-depth* 0)
+(defvar *anonymous-fieldset-style* nil
+  "Fieldset style whose anonymous text must not paint the fieldset background.")
 
 (defun image-url-p (url)
   "True when URL's path is a PNG, GIF, or JPEG."
@@ -2419,8 +2421,15 @@ Equal z-index keeps tree order. More negative layers paint first."
               ;; background on its own box, so filling the line again would
               ;; smear a shrink-wrapped button across the rest of the line.
               ;; Text boxes still fill, which is how a mark colors its glyphs.
+              ;; Direct fieldset text also shares the fieldset style. That
+              ;; text can sit below a tall legend, outside the fieldset box,
+              ;; and must not paint the fieldset background there.
               (when (and bg
                          (or (box-element box) (eq (box-kind box) :text))
+                         (not (and *anonymous-fieldset-style*
+                                   (null (box-element box))
+                                   (eq (box-kind box) :text)
+                                   (eq (box-style box) *anonymous-fieldset-style*)))
                          (> (box-w box) 0d0) (> (box-h box) 0d0))
                 (multiple-value-bind (x y w h) (background-clip-rect box)
                   (when (and (> w 0d0) (> h 0d0))
@@ -2497,18 +2506,22 @@ Equal z-index keeps tree order. More negative layers paint first."
                       (cairo-clip cr)))))
               (paint-math-sqrt cr box)
               (paint-math-fraction cr box)
-              (paint-box-children cr box scroll-y)
-              (when (and (box-tag box) (string= (box-tag box) "fieldset"))
-                (dolist (legend (box-children box))
-                  (when (and (box-tag legend) (string= (box-tag legend) "legend"))
-                    (labels ((raise (b)
-                               (dolist (c (box-children b))
-                                 (if (and (box-style c)
-                                          (member (computed-position (box-style c))
-                                                  '(:absolute :fixed)))
-                                     (paint-box cr c scroll-y)
-                                     (raise c)))))
-                      (raise legend)))))
+              (let ((*anonymous-fieldset-style*
+                      (if (and (box-tag box) (string= (box-tag box) "fieldset"))
+                          (box-style box)
+                          *anonymous-fieldset-style*)))
+                (paint-box-children cr box scroll-y)
+                (when (and (box-tag box) (string= (box-tag box) "fieldset"))
+                  (dolist (legend (box-children box))
+                    (when (and (box-tag legend) (string= (box-tag legend) "legend"))
+                      (labels ((raise (b)
+                                 (dolist (c (box-children b))
+                                   (if (and (box-style c)
+                                            (member (computed-position (box-style c))
+                                                    '(:absolute :fixed)))
+                                       (paint-box cr c scroll-y)
+                                       (raise c)))))
+                        (raise legend))))))
               (paint-math-enclose cr box)))
         (when (< opacity 1d0)
           (cairo-pop-group-to-source cr)

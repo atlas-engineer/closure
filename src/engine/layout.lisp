@@ -866,10 +866,26 @@ an auto-height fieldset."
                 (dolist (k after)
                   (translate-box k 0d0 (- close)))
                 (decf yy close)))))
-        ;; A specified height stays. Auto height is the legend plus in-flow
-        ;; content; absolute and fixed children do not stretch the fieldset.
-        (when (eq (computed-height st) :auto)
-          (setf (box-h box) (+ (- yy top) pb bb)))))))
+        ;; A specified height stays when the legend already fits in that box.
+        ;; A taller legend moves the top border down and consumes the specified
+        ;; interior, so the fieldset grows just enough for the borders and any
+        ;; interior the legend did not cover. A legend that fits can still
+        ;; shift the border without growing a short specified height.
+        ;; Auto height is the legend plus in-flow content; absolute and fixed
+        ;; children do not stretch the fieldset.
+        (if (eq (computed-height st) :auto)
+            (setf (box-h box) (+ (- yy top) pb bb))
+            (multiple-value-bind (legend-off border-off)
+                (fieldset-legend-block-offsets box legend)
+              (let* ((bt (used-border-width (computed-bt st) (computed-bts st)))
+                     (legend-end (+ legend-off (box-h legend) (max mb 0d0)))
+                     (below (max 0d0 (- legend-end (+ border-off bt))))
+                     (interior (max 0d0 (- (box-h box) bt bb)))
+                     (remain (max 0d0 (- interior below)))
+                     (need (+ border-off bt remain bb)))
+                (when (and (> legend-end (box-h box))
+                           (> need (box-h box)))
+                  (setf (box-h box) need)))))))))
 
 (defun select-choice-width (el style &key indent-groups)
   "Widest option or optgroup label, which is what sets a select's width.
