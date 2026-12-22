@@ -1826,6 +1826,26 @@ When nothing is selected, a single-select uses the first option that is not disa
         ((dom-element-p node) (or (dom-attr node "slot") ""))
         (t nil)))
 
+(defun assigned-slot-for (node)
+  "The slot NODE is assigned to in its parent's shadow tree, or NIL."
+  (let ((parent (dom-node-parent node)))
+    (when (and (dom-element-p parent)
+               (dom-element-shadow-root parent)
+               (or (dom-element-p node) (dom-text-p node)))
+      (first-shadow-slot (dom-element-shadow-root parent)
+                         (or (node-slot-name node) "")))))
+
+(defun flat-tree-parent-element (node)
+  "The element parent of NODE in the flattened tree used for rendering."
+  (when node
+    (let ((slot (assigned-slot-for node)))
+      (if slot
+          slot
+          (let ((parent (dom-node-parent node)))
+            (cond ((dom-shadow-root-p parent) (dom-shadow-root-host parent))
+                  ((dom-element-p parent) parent)
+                  (t nil)))))))
+
 (defun first-shadow-slot (root name)
   "The first slot named NAME in ROOT, in tree order."
   (labels ((walk (node)

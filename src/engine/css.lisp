@@ -1920,7 +1920,10 @@ Return a color list, or NIL when the value is rejected."
                                  ((char= (char string i) #\)) (decf depth)))
                            (when (plusp depth) (incf i)))
                          (setf arg (trim-ws (subseq string s i)))
-                         (when (and (< i n) (char= (char string i) #\))) (incf i))))
+                         (when (and (< i n) (char= (char string i) #\))) (incf i)))
+                       (when (and (string= name "heading")
+                                  (not (parse-heading-selector-levels arg)))
+                         (return-from read-pseudo nil)))
                      (when (or element (member name '("before" "after" "first-line" "first-letter" "placeholder") :test #'string=))
                        (setf (sel-pseudo-element comp) name)
                        (when arg (push (cons name arg) (sel-pseudos comp))))
@@ -2254,10 +2257,91 @@ with no failing candidate. Barred controls and ordinary elements match neither."
                          (string= (url-without-fragment abs)
                                   (url-without-fragment *document-base*)))))))))
 
+(defun parse-html-integer (string)
+  "HTML rules for parsing integers. NIL when STRING is not an integer."
+  (let* ((s (string-trim '(#\space #\tab #\newline #\return #\page #\linefeed)
+                         (or string "")))
+         (n (length s))
+         (i 0)
+         (sign 1))
+    (when (zerop n)
+      (return-from parse-html-integer nil))
+    (cond
+      ((char= (char s 0) #\-) (setf sign -1 i 1))
+      ((char= (char s 0) #\+) (setf i 1)))
+    (when (or (>= i n) (not (digit-char-p (char s i))))
+      (return-from parse-html-integer nil))
+    (let ((start i))
+      (loop while (and (< i n) (digit-char-p (char s i)))
+            do (incf i))
+      (* sign (parse-integer s :start start :end i)))))
+
+(defun parse-css-integer-token (string)
+  "A CSS <integer> token, or NIL."
+  (let ((s (trim-ws string)))
+    (when (plusp (length s))
+      (let ((i 0) (n (length s)))
+        (when (member (char s 0) '(#\+ #\-))
+          (incf i))
+        (when (and (< i n)
+                   (every #'digit-char-p (subseq s i)))
+          (parse-integer s))))))
+
+(defun parse-heading-selector-levels (arg)
+  "Integer list for :heading(). NIL when ARG is missing or invalid."
+  (when (and arg (plusp (length (trim-ws arg))))
+    (let ((parts (split-top-level arg #\,)))
+      (when (and parts
+                 (every (lambda (part) (parse-css-integer-token part)) parts))
+        (mapcar #'parse-css-integer-token parts)))))
+
+(defun heading-tag-level (el)
+  "Outline level of an h1-h6 element, or NIL."
+  (when (dom-element-p el)
+    (let ((tag (string-downcase (dom-element-tag el))))
+      (when (and (= (length tag) 2)
+                 (char= (char tag 0) #\h)
+                 (digit-char-p (char tag 1)))
+        (let ((n (digit-char-p (char tag 1))))
+          (when (<= 1 n 6) n))))))
+
+(defun element-heading-reset-p (el)
+  "True when EL carries the headingreset boolean attribute."
+  (and (dom-element-p el) (dom-attr el "headingreset") t))
+
+(defun element-heading-offset (el)
+  "Parsed headingoffset for EL, clamped to a non-negative integer."
+  (let* ((raw (and (dom-element-p el) (dom-attr el "headingoffset")))
+         (n (and raw (parse-html-integer raw))))
+    (if (integerp n) (max 0 n) 0)))
+
+(defun computed-heading-offset (el)
+  "Sum of headingoffset on EL and its flat-tree ancestors, stopping after headingreset."
+  (let ((offset 0)
+        (node el))
+    (loop
+      (unless (dom-element-p node)
+        (return (min 9 offset)))
+      (incf offset (element-heading-offset node))
+      (when (or (element-heading-reset-p node) (>= offset 9))
+        (return (min 9 offset)))
+      (setf node (flat-tree-parent-element node)))))
+
+(defun computed-heading-level (el)
+  "Heading level 1-9 for an h1-h6 after headingoffset, otherwise NIL."
+  (let ((base (heading-tag-level el)))
+    (when base
+      (min 9 (max 1 (+ base (computed-heading-offset el)))))))
+
 (defun pseudo-class-match (ps el)
   (let ((name (car ps))
         (arg (cdr ps)))
     (cond
+      ((equal name "heading")
+       (let ((level (computed-heading-level el)))
+         (and level
+              (or (null arg)
+                  (member level (parse-heading-selector-levels arg))))))
       ((equal name "root")
        (dom-document-p (dom-node-parent el)))
       ((equal name "empty")

@@ -12772,6 +12772,65 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
                 (< (closure.engine:box-width inline) 240d0)
                 (> (closure.engine:box-height kept) 8d0)))))
 
+(defun test-headingoffset-headingreset ()
+  (flet ((painted (box)
+           (let ((text nil))
+             (labels ((walk (node)
+                        (when node
+                          (when (eq (closure.engine::box-kind node) :text)
+                            (push (or (closure.engine::box-text node) "") text))
+                          (dolist (child (closure.engine::box-children node))
+                            (walk child)))))
+               (walk box))
+             (format nil "~{~A~}" (nreverse text)))))
+    (let* ((html "<style>
+                    :heading(1)::after { content: 'L1' }
+                    :heading(2)::after { content: 'L2' }
+                    :heading(3)::after { content: 'L3' }
+                    :heading(4)::after { content: 'L4' }
+                    :heading(5)::after { content: 'L5' }
+                    :heading(6)::after { content: 'L6' }
+                    :heading(7)::after { content: 'L7' }
+                    :heading(8)::after { content: 'L8' }
+                    :heading(9)::after { content: 'L9' }
+                  </style>
+                  <h5 id='plain'></h5>
+                  <h6 id='six'></h6>
+                  <div headingoffset='8'>
+                    <div headingoffset='2' headingreset>
+                      <div headingoffset='2'>
+                        <h1 id='nested'></h1>
+                        <h1 id='reset' headingoffset='2' headingreset></h1>
+                      </div>
+                    </div>
+                  </div>
+                  <div headingoffset='-4'>
+                    <h2 id='neg'></h2>
+                  </div>
+                  <h6 id='clamp' headingoffset='20'></h6>")
+           (root (closure.engine:layout-html html :width 400 :height 400
+                                            :stylesheet "body{margin:0}"))
+           (plain (closure.engine:find-box root "plain"))
+           (six (closure.engine:find-box root "six"))
+           (nested (closure.engine:find-box root "nested"))
+           (reset (closure.engine:find-box root "reset"))
+           (neg (closure.engine:find-box root "neg"))
+           (clamp (closure.engine:find-box root "clamp")))
+      (check "headingoffset boxes exist" (and plain six nested reset neg clamp))
+      (check "headingreset keeps its own headingoffset and those below it"
+             (string= (painted nested) "L5"))
+      (check "headingreset on the heading ignores ancestor offsets"
+             (string= (painted reset) "L3"))
+      (check "a negative headingoffset is treated as zero"
+             (string= (painted neg) "L2"))
+      (check "heading levels above six clamp at nine and keep h6 metrics"
+             (and (string= (painted clamp) "L9")
+                  (~ (closure.engine:style-value clamp :font-size)
+                     (closure.engine:style-value six :font-size))))
+      (check "an offset heading uses the default size of its computed level"
+             (~ (closure.engine:style-value nested :font-size)
+                (closure.engine:style-value plain :font-size))))))
+
 (defun run-tests ()
   (format t "~&Closure engine tests~%")
   (test-javascript)
@@ -13202,6 +13261,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-svg-default)
   (test-svg)
   (test-selectors-and-cascade)
+  (test-headingoffset-headingreset)
   (test-flex)
   (test-flex-wrap)
   (test-flex-wrap-reverse)

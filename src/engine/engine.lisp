@@ -25,12 +25,12 @@ script element after style and layout. Left unset until that engine exists.")
    { display: block; }
    h1, h2, h3, h4, h5, h6, b, strong, th { font-weight: bold; }
    em, i, cite, dfn, var, address { font-style: italic; }
-   h1 { font-size: 2em; margin-top: 0.67em; margin-bottom: 0.67em; }
-   h2 { font-size: 1.5em; margin-top: 0.83em; margin-bottom: 0.83em; }
-   h3 { font-size: 1.17em; margin-top: 1em; margin-bottom: 1em; }
-   h4 { font-size: 1em; margin-top: 1.33em; margin-bottom: 1.33em; }
-   h5 { font-size: 0.83em; margin-top: 1.67em; margin-bottom: 1.67em; }
-   h6 { font-size: 0.67em; margin-top: 2.33em; margin-bottom: 2.33em; }
+   :heading(1) { font-size: 2em; margin-top: 0.67em; margin-bottom: 0.67em; }
+   :heading(2) { font-size: 1.5em; margin-top: 0.83em; margin-bottom: 0.83em; }
+   :heading(3) { font-size: 1.17em; margin-top: 1em; margin-bottom: 1em; }
+   :heading(4) { font-size: 1em; margin-top: 1.33em; margin-bottom: 1.33em; }
+   :heading(5) { font-size: 0.83em; margin-top: 1.67em; margin-bottom: 1.67em; }
+   :heading(6), :heading(7), :heading(8), :heading(9) { font-size: 0.67em; margin-top: 2.33em; margin-bottom: 2.33em; }
    p, ul, ol, menu, dir, dl, blockquote, pre, listing, xmp, plaintext { margin-top: 1em; margin-bottom: 1em; }
    ul, ol, menu, dir { padding-left: 40px; }
    dd { margin-left: 40px; }
