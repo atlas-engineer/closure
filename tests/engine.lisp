@@ -7229,6 +7229,48 @@ two</xmp><p id='n' style='width:40px'><nobr id='nb'>nobr text</nobr></p>"
                 (~ (nth-value 1 (closure.engine::transform-origin-offset box))
                    (+ (closure.engine:box-y box) 50d0))))))
 
+(defun test-legend-margin-content-edge ()
+  (let* ((html "<fieldset id='f' style='margin:0;border:10px solid green;padding:0;width:80px'>
+                  <legend id='l' style='margin:10px 0 20px;padding:0;width:20px;height:10px'></legend>
+                  <div id='c' style='margin:10px 0;height:10px'></div>
+                </fieldset>")
+         (root (closure.engine:layout-html html :width 120 :height 120
+                                          :stylesheet "body{margin:0}"))
+         (field (closure.engine:find-box root "f"))
+         (legend (closure.engine:find-box root "l"))
+         (content (closure.engine:find-box root "c")))
+    (check "legend margin content boxes" (and field legend content))
+    (check "legend block margins drop the legend by its top margin"
+           (and field legend
+                (~ (closure.engine:box-y legend)
+                   (+ (closure.engine:box-y field) 10d0))))
+    (check "content keeps its top margin below the legend margin box"
+           (and field content
+                (~ (closure.engine:box-y content)
+                   (+ (closure.engine:box-y field) 50d0))))
+    (check "an auto fieldset includes the content margin below the legend"
+           (and field (~ (closure.engine:box-height field) 80d0))))
+  (let* ((html "<div style='position:absolute;left:0;top:0;width:40px;height:40px;background:#f00;z-index:-1'></div>
+                <fieldset id='cover' style='margin:0;border:0;padding:0;width:40px;height:40px;background:#fff'>
+                  <legend style='margin:0;padding:0;width:10px;height:10px'></legend>
+                </fieldset>")
+         (path "/tmp/closure-engine-legend-margin-content.png"))
+    (closure.engine:render-html html :width 80 :height 60
+                               :stylesheet "body{margin:0}"
+                               :output path)
+    (multiple-value-bind (r g b) (png-rgb path 20 20)
+      (check "a negative z-index layer stays behind an opaque fieldset"
+             (and (> r 250) (> g 250) (> b 250)))))
+  (let* ((html "<div style='position:relative;width:200px;height:20px'>
+                  <div id='a' style='position:absolute;background:#ccc'>X</div>
+                </div>")
+         (root (closure.engine:layout-html html :width 240 :height 40
+                                          :stylesheet "body{margin:0}"))
+         (box (closure.engine:find-box root "a")))
+    (check "an absolute text-only div shrinks to its text"
+           (and box (< (closure.engine:box-width box) 40d0)
+                (> (closure.engine:box-width box) 8d0)))))
+
 (defun test-fieldset-border-radius-alpha ()
   (let* ((html "<fieldset id='f' style='margin:0;padding:0;width:80px;height:40px;border:6px solid rgba(255,0,0,0.9);border-radius:12px;background:#008000'>
                   <legend id='l' style='margin:0;padding:0;width:24px;height:30px'></legend>
@@ -12272,6 +12314,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-fieldset-border-gap-relative)
   (test-legend-auto-margins)
   (test-legend-block-margins)
+  (test-legend-margin-content-edge)
   (test-fieldset-border-radius-alpha)
   (test-all-initial-fieldset)
   (test-fieldset-containing-block)

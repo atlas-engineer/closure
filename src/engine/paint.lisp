@@ -328,8 +328,13 @@ starts at the border through its legend, and the legend leaves a gap."
                               (let ((px (float (round x1) 1d0))
                                     (py (float (round y1) 1d0)))
                                 (if horizontal
+                                    ;; A split fieldset border can start on a
+                                    ;; fractional legend edge. Snap both ends so
+                                    ;; the fill does not spill past the box.
                                     (fill-rect-outside-legend
-                                     cr px py (max 1d0 ww) (max 1d0 bw) legend)
+                                     cr px py
+                                     (max 1d0 (- (float (round (+ x1 ww)) 1d0) px))
+                                     (max 1d0 bw) legend)
                                     (fill-rect-outside-legend
                                      cr px py (max 1d0 bw) (max 1d0 hh) legend)))
                               (progn
@@ -2336,14 +2341,28 @@ share a positioning area across the layer but are clipped to its cells."
                             (or (position (box-element kid) (flow-nodes el) :test #'eq)
                                 most-positive-fixnum))))))
 
+(defun negative-z-index-p (box)
+  "A positioned box with a negative z-index paints behind in-flow content."
+  (let* ((st (box-style box))
+         (z (and st (computed-z-index st))))
+    (and (positioned-paint-p box) (realp z) (minusp z))))
+
 (defun paint-box-children (cr box scroll-y)
-  "In-flow children first, then positioned children in tree order."
-  (let ((kids (tree-order-children box)))
+  "Negative z-index children first, then in-flow children, then the rest.
+Equal z-index keeps tree order. More negative layers paint first."
+  (let* ((kids (tree-order-children box))
+         (negative (stable-sort (remove-if-not #'negative-z-index-p (copy-list kids))
+                                #'<
+                                :key (lambda (kid)
+                                       (computed-z-index (box-style kid))))))
+    (dolist (child negative)
+      (paint-box cr child scroll-y))
     (dolist (child kids)
       (unless (positioned-paint-p child)
         (paint-box cr child scroll-y)))
     (dolist (child kids)
-      (when (positioned-paint-p child)
+      (when (and (positioned-paint-p child)
+                 (not (negative-z-index-p child)))
         (paint-box cr child scroll-y)))))
 
 (defun paint-box (cr box &optional (scroll-y 0d0))

@@ -723,8 +723,10 @@ When the top border is thicker than the legend, the legend is centered on
 that border. Block margins move the legend and the border, and a relative
 legend keeps its inset after that placement.
 Auto inline margins place the legend in the fieldset content box.
-In-flow content keeps the margins it had below the legend, so a negative
-top margin can still overlap the legend."
+In-flow content keeps its own margins below the legend, so a negative
+top margin can still overlap the legend. The first content margin no
+longer collapses with the legend, and a bottom margin still stretches
+an auto-height fieldset."
   (let ((legend (find-if (lambda (k) (string= (or (box-tag k) "") "legend"))
                          (box-children box))))
     (when legend
@@ -798,16 +800,45 @@ top margin can still overlap the legend."
                            (shift c)))))
               (shift legend))))
         ;; The legend has left the content flow and sits on the border.
-        ;; Shift the rest by the same amount so each child's margin, including
-        ;; a negative top margin, stays measured from the content edge.
+        ;; Shift the rest so the content edge is the legend margin box.
+        ;; Flow layout collapsed the first content margin with the legend,
+        ;; so that margin is applied again from the content edge. A negative
+        ;; top margin stays measured from the same edge.
         ;; Flow layout drops a negative bottom margin, so the content edge
         ;; after the legend uses the non-negative part of that margin.
-        (let ((delta (- yy (+ legend-flow-bottom
-                              (max mb (box-collapsed-bottom legend))))))
+        (let* ((content-edge yy)
+               (bl (used-border-width (computed-bl st) (computed-bls st)))
+               (br (used-border-width (computed-br st) (computed-brs st)))
+               (pl (px (computed-pl st) (box-w box)))
+               (pr (px (computed-pr st) (box-w box)))
+               (cw (max 0d0 (- (box-w box) bl br pl pr)))
+               (delta (- content-edge
+                         (+ legend-flow-bottom
+                            (max mb (box-collapsed-bottom legend)))))
+               (first nil)
+               (last nil))
           (dolist (k (box-children box))
             (unless (or (eq k legend) (box-out-of-flow-p k))
               (translate-box k 0d0 delta)
-              (setf yy (max yy (+ (box-y k) (box-h k)))))))
+              (unless first (setf first k))
+              (setf last k)))
+          (when first
+            (let* ((fst (box-style first))
+                   (mt (if fst (snap-used-margin (px (computed-mt fst) cw)) 0d0))
+                   (extra (- (+ content-edge mt) (box-y first))))
+              (unless (zerop extra)
+                (dolist (k (box-children box))
+                  (unless (or (eq k legend) (box-out-of-flow-p k))
+                    (translate-box k 0d0 extra))))))
+          (setf yy content-edge)
+          (dolist (k (box-children box))
+            (unless (or (eq k legend) (box-out-of-flow-p k))
+              (setf yy (max yy (+ (box-y k) (box-h k))))))
+          ;; Padding or a border keeps the last margin inside the fieldset.
+          (when (and last (or (> pb 0d0) (> bb 0d0)))
+            (let* ((lst (box-style last))
+                   (end (if lst (snap-used-margin (px (computed-mb lst) cw)) 0d0)))
+              (incf yy (max end (box-collapsed-bottom last))))))
         ;; A specified height stays. Auto height is the legend plus in-flow
         ;; content; absolute and fixed children do not stretch the fieldset.
         (when (eq (computed-height st) :auto)
@@ -3646,6 +3677,22 @@ block's padding edge, not its border box."
                                        (t cbx))
                                  (if top (+ cby top) (or static-y cby))
                                  avail cbh containing)))
+            ;; A text-only absolute div with auto width shrinks to its text
+            ;; unless both insets stretch it. Broader shrink-to-fit changes
+            ;; tables, percentages, and fixed boxes that still fill their
+            ;; containing block. Line boxes stay as wide as the available
+            ;; space, so the used width comes from the ink.
+            (when (and b (eq width :auto) (not (and left right))
+                       (eq (computed-position style) :absolute)
+                       (string= (dom-element-tag el) "div")
+                       (not (labels ((element-descendant-p (kid)
+                                       (or (box-element kid)
+                                           (some #'element-descendant-p
+                                                 (box-children kid)))))
+                              (some #'element-descendant-p (box-children b)))))
+              (let ((fit (ink-border-box style b)))
+                (when (and (> fit 0d0) (< fit (box-w b)))
+                  (setf (box-w b) fit))))
             (when (and b (string= (dom-element-tag el) "dialog"))
               (let ((ink (line-items-width b))
                     (old-x (box-x b)))
