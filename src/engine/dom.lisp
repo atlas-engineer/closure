@@ -98,6 +98,9 @@
       ((string= tag "input")
        (let ((type (string-downcase (or (dom-attr el "type") "text"))))
          (cond
+           ((string= type "search")
+            (remove-if (lambda (c) (member c '(#\return #\newline)))
+                       (or (dom-attr el "value") "")))
            ((member type '("checkbox" "radio") :test #'string=)
             (if (dom-attr el "checked") "on" ""))
            ((member type '("submit" "button" "reset") :test #'string=)
@@ -255,7 +258,7 @@
            (and (not (member type '("color" "range" "file" "image" "checkbox" "radio"
                                     "date" "month" "week" "time" "datetime-local")
                              :test #'string=))
-                (zerop (length (or (dom-attr el "value") ""))))))
+                (zerop (length (form-control-value el))))))
         (t nil)))))
 
 (defun control-label (el)
@@ -284,7 +287,8 @@
                   (or (dom-attr el "placeholder") ""))))
            ((member type '("submit" "reset" "button") :test #'string=)
             (form-control-value el))
-           (t (or (dom-attr el "value") (dom-attr el "placeholder") "")))))
+           (t (let ((value (form-control-value el)))
+                (if (plusp (length value)) value (or (dom-attr el "placeholder") "")))))))
       (t ""))))
 
 (defun element-children (node)

@@ -125,7 +125,7 @@ html/th	PASS
 html/input/hidden	PASS
 html/input/unknown-type	PASS
 html/input/text	PASS
-html/input/search	FAIL
+html/input/search	PASS
 html/input/tel	FAIL
 html/input/url	FAIL
 html/input/email	FAIL

@@ -1340,6 +1340,19 @@
       (format t "~&  form ink pixels: ~D~%" ink)
       (check "controls painted" (> ink 40)))))
 
+(defun test-search-input-value ()
+  (let* ((root (closure.engine:layout-html
+                "<input id=q type=Search placeholder=Find value='&#13;&#10;'>"
+                :width 300 :height 80))
+         (el (closure.engine::box-element (closure.engine:find-box root "q"))))
+    (check "a search value containing only CRLF reveals the placeholder"
+           (and (closure.engine::placeholder-shown-p el)
+                (equal "Find" (closure.engine::control-label el))))
+    (closure.engine::set-form-control-value el (format nil " a~Cb " #\return))
+    (check "a search value drops a lone CR but keeps surrounding spaces"
+           (and (equal " ab " (closure.engine::form-control-value el))
+                (equal " ab " (closure.engine::control-label el))))))
+
 (defun test-inline-image-baseline ()
   (let ((png "/tmp/closure-inline-img.png"))
     (write-solid-png png 8 8 0.8d0 0.1d0 0.1d0)
@@ -9318,6 +9331,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-iframe-object)
   (test-form-metrics)
   (test-form-controls)
+  (test-search-input-value)
   (test-external-css)
   (test-link-rel-whitespace)
   (test-link-media)
