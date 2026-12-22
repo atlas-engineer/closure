@@ -4669,6 +4669,55 @@ b</div>"
                    (+ (closure.engine:box-x left) (closure.engine:box-width left)))
                 (~ (closure.engine:box-y next) (closure.engine:box-y left))))))
 
+(defun test-table-zero-width ()
+  (let* ((html "<table id='zero' width='0' cellspacing='0' cellpadding='0'>
+                  <tr><td>hello world</td></tr>
+                </table>
+                <table id='auto' cellspacing='0' cellpadding='0'>
+                  <tr><td>hello world</td></tr>
+                </table>
+                <table id='tiny' width='1' cellspacing='0' cellpadding='0'>
+                  <tr><td>hello world</td></tr>
+                </table>
+                <table id='css' width='0' style='width:90px' cellspacing='0' cellpadding='0'>
+                  <tr><td>hello world</td></tr>
+                </table>
+                <table id='pct' width='0%' cellspacing='0' cellpadding='0'>
+                  <tr><td>hello world</td></tr>
+                </table>
+                <table id='zeros' width='00' cellspacing='0' cellpadding='0'>
+                  <tr><td id='za'>aa</td><td id='zb'>bb</td></tr>
+                </table>
+                <table id='pair' cellspacing='0' cellpadding='0'>
+                  <tr><td>aa</td><td>bb</td></tr>
+                </table>")
+         (root (closure.engine:layout-html html :width 240
+                                          :stylesheet "body{margin:0} table{border-collapse:collapse} td{padding:0}"))
+         (zero (closure.engine:find-box root "zero"))
+         (auto (closure.engine:find-box root "auto"))
+         (tiny (closure.engine:find-box root "tiny"))
+         (css (closure.engine:find-box root "css"))
+         (pct (closure.engine:find-box root "pct"))
+         (zeros (closure.engine:find-box root "zeros"))
+         (pair (closure.engine:find-box root "pair"))
+         (za (closure.engine:find-box root "za"))
+         (zb (closure.engine:find-box root "zb")))
+    (check "zero-width tables" (and zero auto tiny css pct zeros pair za zb))
+    (check "a zero table width shrinks to its content"
+           (and (~ (closure.engine:box-width zero) (closure.engine:box-width auto))
+                (~ (closure.engine:box-height zero) (closure.engine:box-height auto))
+                (> (closure.engine:box-width zero) 40d0)))
+    (check "a one-pixel table width still wraps the words"
+           (and (< (closure.engine:box-width tiny) 8d0)
+                (> (closure.engine:box-height tiny) (closure.engine:box-height zero))))
+    (check "an author width wins over a zero table width"
+           (and (~ (closure.engine:box-width css) 90d0)))
+    (check "a zero percent table width still sizes the table"
+           (and (< (closure.engine:box-width pct) 2d0)))
+    (check "a zero table width with leading zeros still sizes to the cells"
+           (and (~ (closure.engine:box-width zeros) (closure.engine:box-width pair))
+                (> (closure.engine:box-x zb) (closure.engine:box-x za))))))
+
 (defun test-valign-attr ()
   (let* (         (html "<table>
                   <tr><td id='top' valign='top' style='height:40px'>A</td></tr>
@@ -11726,6 +11775,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-ruby)
   (test-table-size-attr)
   (test-table-cell-zero-width)
+  (test-table-zero-width)
   (test-valign-attr)
   (test-align-attr)
   (test-bgcolor)
