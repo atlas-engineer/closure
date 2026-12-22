@@ -5743,6 +5743,58 @@ two</xmp><p id='n' style='width:40px'><nobr id='nb'>nobr text</nobr></p>"
       (check "the color swatch leaves a gray margin"
              (and (> r 220) (> g 220) (> b 220) (< r 250))))))
 
+(defun test-range-step-alignment ()
+  (flet ((png-bytes (html path)
+           (closure.engine:render-html html
+            :width 180 :height 24
+            :stylesheet "body{margin:0} input{display:block}"
+            :output path)
+           (with-open-file (in path :element-type '(unsigned-byte 8))
+             (let ((bytes (make-array (file-length in) :element-type '(unsigned-byte 8))))
+               (read-sequence bytes in)
+               bytes))))
+    (let* ((root (closure.engine:layout-html
+                  "<input id=base type=range min=5 max=55 step=10 value=12>
+                   <input id=cap type=range min=0 max=25 step=10 value=25>
+                   <input id=half type=range min=0 max=100 step=20 value=''>
+                   <input id=any type=range min=0 max=10 step=any value=3.5>
+                   <input id=bad type=range min=0 max=5 value=' 4 ' step=xyz>"
+                  :width 500 :height 80))
+           (base (closure.engine::box-element (closure.engine:find-box root "base")))
+           (cap (closure.engine::box-element (closure.engine:find-box root "cap")))
+           (half (closure.engine::box-element (closure.engine:find-box root "half")))
+           (any (closure.engine::box-element (closure.engine:find-box root "any")))
+           (bad (closure.engine::box-element (closure.engine:find-box root "bad")))
+           (aligned (png-bytes "<input type=range min=5 max=55 step=10 value=15>"
+                               "/tmp/closure-engine-range-step-aligned.png"))
+           (near (png-bytes "<input type=range min=5 max=55 step=10 value=12>"
+                            "/tmp/closure-engine-range-step-near.png"))
+           (low (png-bytes "<input type=range min=5 max=55 step=10 value=5>"
+                           "/tmp/closure-engine-range-step-low.png"))
+           (last (png-bytes "<input type=range min=0 max=25 step=10 value=20>"
+                            "/tmp/closure-engine-range-step-last.png"))
+           (over (png-bytes "<input type=range min=0 max=25 step=10 value=25>"
+                            "/tmp/closure-engine-range-step-over.png")))
+      (check "a range step is measured from the minimum"
+             (equal "15" (closure.engine::form-control-value base)))
+      (check "a range past the last fitting step falls back to that step"
+             (equal "20" (closure.engine::form-control-value cap)))
+      (check "an empty range value uses the default and rounds a halfway step upward"
+             (equal "60" (closure.engine::form-control-value half)))
+      (check "step any leaves a range between ticks"
+             (equal "3.5" (closure.engine::form-control-value any)))
+      (check "an invalid range value and step use the snapped default"
+             (equal "3" (closure.engine::form-control-value bad)))
+      (closure.engine::set-form-control-value base "8")
+      (check "an assigned range value snaps from the minimum"
+             (equal "5" (closure.engine::form-control-value base)))
+      (check "a range value near a min-based step paints on that step"
+             (equalp near aligned))
+      (check "the min-based step is distinct from the minimum"
+             (not (equalp aligned low)))
+      (check "a range maximum that misses the step paints on the last fitting step"
+             (equalp over last)))))
+
 (defun test-gauge-paint ()
   (let ((path "/tmp/closure-engine-gauge.png"))
     (closure.engine:render-html
@@ -9871,6 +9923,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-file-input-paint)
   (test-file-input-filename-and-multiple)
   (test-range-color-paint)
+  (test-range-step-alignment)
   (test-gauge-paint)
   (test-text-input-border)
   (test-time-paint)

@@ -119,6 +119,121 @@ and optional exponent. A leading plus, surrounding space, or leftover text fail.
   (let ((value (or raw "")))
     (if (valid-floating-point-number-p value) value "")))
 
+(defun html-floating-point-number (string)
+  "Parse a valid HTML floating-point number to a rational, or NIL."
+  (when (and (stringp string) (valid-floating-point-number-p string))
+    (let ((n (length string))
+          (i 0)
+          (sign 1)
+          (whole 0)
+          (frac 0)
+          (frac-digits 0)
+          (exp-sign 1)
+          (exponent 0))
+      (when (char= (char string 0) #\-)
+        (setf sign -1)
+        (incf i))
+      (loop while (and (< i n) (ascii-digit-p (char string i)))
+            do (setf whole (+ (* whole 10)
+                              (- (char-code (char string i)) (char-code #\0))))
+               (incf i))
+      (when (and (< i n) (char= (char string i) #\.))
+        (incf i)
+        (loop while (and (< i n) (ascii-digit-p (char string i)))
+              do (setf frac (+ (* frac 10)
+                               (- (char-code (char string i)) (char-code #\0))))
+                 (incf frac-digits)
+                 (incf i)))
+      (when (and (< i n) (member (char string i) '(#\e #\E)))
+        (incf i)
+        (when (and (< i n) (member (char string i) '(#\+ #\-)))
+          (when (char= (char string i) #\-)
+            (setf exp-sign -1))
+          (incf i))
+        (loop while (< i n)
+              do (setf exponent (+ (* exponent 10)
+                                   (- (char-code (char string i)) (char-code #\0))))
+                 (incf i)))
+      (* sign
+         (+ whole (/ frac (expt 10 frac-digits)))
+         (expt 10 (* exp-sign exponent))))))
+
+(defun range-minimum (el)
+  "The range minimum: a valid min, otherwise 0."
+  (or (html-floating-point-number (dom-attr el "min")) 0))
+
+(defun range-maximum (el minimum)
+  "The range maximum: a valid max, otherwise 100, and never below MINIMUM."
+  (let ((maximum (or (html-floating-point-number (dom-attr el "max")) 100)))
+    (if (< maximum minimum) minimum maximum)))
+
+(defun range-allowed-step (el)
+  "The positive step for a range, or NIL when the step is any."
+  (let ((raw (dom-attr el "step")))
+    (cond
+      ((and raw (string-equal raw "any")) nil)
+      (t (let ((step (html-floating-point-number raw)))
+           (if (and step (plusp step)) step 1))))))
+
+(defun snap-range-value (value minimum maximum step)
+  "Clamp VALUE to the range and, when STEP is a number, to the nearest step.
+Halfway cases round toward positive infinity. A snap past MAXIMUM falls
+back to the last step that still fits."
+  (let ((clamped (max minimum (min maximum value))))
+    (if (null step)
+        clamped
+        (let* ((steps (floor (+ (/ (- clamped minimum) step) 1/2)))
+               (snapped (+ minimum (* steps step))))
+          (when (> snapped maximum)
+            (setf snapped (+ minimum
+                             (* step (floor (/ (- maximum minimum) step))))))
+          (max minimum snapped)))))
+
+(defun range-input-number (el &optional (raw (dom-attr el "value")))
+  "The sanitized numeric value of a range control."
+  (let* ((minimum (range-minimum el))
+         (maximum (range-maximum el minimum))
+         (step (range-allowed-step el))
+         (parsed (html-floating-point-number raw)))
+    (if parsed
+        (snap-range-value parsed minimum maximum step)
+        (snap-range-value (+ minimum (/ (- maximum minimum) 2))
+                          minimum maximum step))))
+
+(defun range-value-string (number)
+  "Serialize a sanitized range number as a floating-point value string."
+  (let ((number (rational number)))
+    (if (integerp number)
+        (format nil "~d" number)
+        (let* ((negative (minusp number))
+               (magnitude (abs number))
+               (scaled magnitude)
+               (places 0))
+          (loop while (and (not (integerp scaled)) (< places 18))
+                do (setf scaled (* scaled 10)
+                         places (1+ places)))
+          (if (integerp scaled)
+              (let* ((digits (format nil "~d" scaled))
+                     (pad (max 0 (- (1+ places) (length digits))))
+                     (digits (concatenate 'string
+                                          (make-string pad :initial-element #\0)
+                                          digits))
+                     (split (- (length digits) places))
+                     (text (concatenate 'string
+                                        (subseq digits 0 split)
+                                        "."
+                                        (string-right-trim "0" (subseq digits split)))))
+                (if negative (concatenate 'string "-" text) text))
+              (let* ((text (string-downcase (princ-to-string (float number 1d0))))
+                     (marker (position #\d text)))
+                (if marker
+                    (concatenate 'string (subseq text 0 marker) "e" (subseq text (1+ marker)))
+                    text)))))))
+
+(defun range-input-value (el &optional (raw (dom-attr el "value")))
+  "The sanitized value string of a range control."
+  (range-value-string (range-input-number el raw)))
+
 (defun leap-year-p (year)
   "A Gregorian leap year: divisible by 4, except centuries not divisible by 400."
   (and (zerop (mod year 4))
@@ -351,6 +466,8 @@ otherwise is empty."
             (time-input-value (dom-attr el "value")))
            ((string= type "datetime-local")
             (datetime-local-input-value (dom-attr el "value")))
+           ((string= type "range")
+            (range-input-value el))
            ((member type '("checkbox" "radio") :test #'string=)
             (if (dom-attr el "checked") "on" ""))
            ((member type '("submit" "button" "reset") :test #'string=)
@@ -395,6 +512,8 @@ otherwise is empty."
             (set-dom-attr el "value" (time-input-value text)))
            ((string= type "datetime-local")
             (set-dom-attr el "value" (datetime-local-input-value text)))
+           ((string= type "range")
+            (set-dom-attr el "value" (range-input-value el text)))
            (t (set-dom-attr el "value" text))))))
     text))
 

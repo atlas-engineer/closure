@@ -149,7 +149,7 @@ html/input/checkbox	PASS
 html/input/radio	PASS
 html/input/file	PASS
 html/input/range	PASS
-html/input/range-step	FAIL
+html/input/range-step	PASS
 html/input/color	FAIL
 html/input/state-required	FAIL
 html/input/state-disabled	PASS
