@@ -8678,6 +8678,56 @@ mono two</pre>")
     (check "align=middle does not center a table"
            (< (closure.engine:box-x tb) 20d0))))
 
+(defun test-div-align-blocks ()
+  (let* ((html "<div id='right' align='right' style='width:200px'>
+                  <div><div id='nested' style='width:40px;height:8px'></div></div>
+                  <div id='gap' align='right' style='width:40px;height:8px;margin-right:16px'></div>
+                </div>
+                <div id='css' style='width:200px;text-align:right'>
+                  <div id='plain' style='width:40px;height:8px'></div>
+                </div>
+                <div id='rtl' align='left' dir='rtl' style='width:200px'>
+                  <div id='rtl-child' style='width:40px;height:8px'></div>
+                </div>
+                <div id='center' align='center' style='width:200px'>
+                  <div id='own' align='left' style='width:40px;height:8px;text-align:left'>t</div>
+                </div>")
+         (root (closure.engine:layout-html html :width 240 :height 160
+                                          :stylesheet "body{margin:0}"))
+         (right (closure.engine:find-box root "right"))
+         (nested (closure.engine:find-box root "nested"))
+         (gap (closure.engine:find-box root "gap"))
+         (css (closure.engine:find-box root "css"))
+         (plain (closure.engine:find-box root "plain"))
+         (rtl (closure.engine:find-box root "rtl"))
+         (rtl-child (closure.engine:find-box root "rtl-child"))
+         (center (closure.engine:find-box root "center"))
+         (own (closure.engine:find-box root "own")))
+    (check "div align boxes" (and right nested gap css plain rtl rtl-child center own))
+    (check "align=right reaches a nested fixed-width block"
+           (and right nested
+                (~ (closure.engine:box-x nested)
+                   (+ (closure.engine:box-x right)
+                      (- (closure.engine:box-width right)
+                         (closure.engine:box-width nested))))))
+    (check "align=right keeps a specified right margin"
+           (and right gap
+                (~ (+ (closure.engine:box-x gap) (closure.engine:box-width gap) 16d0)
+                   (+ (closure.engine:box-x right) (closure.engine:box-width right)))))
+    (check "css text-align right does not move a block"
+           (and css plain
+                (~ (closure.engine:box-x plain) (closure.engine:box-x css))))
+    (check "align=left keeps an rtl block on the physical left"
+           (and rtl rtl-child
+                (~ (closure.engine:box-x rtl-child) (closure.engine:box-x rtl))))
+    (check "a child align does not undo the parent's block alignment"
+           (and center own
+                (~ (closure.engine:box-x own)
+                   (+ (closure.engine:box-x center)
+                      (/ (- (closure.engine:box-width center)
+                            (closure.engine:box-width own))
+                         2d0)))))))
+
 (defun test-rowspan-zero ()
   (let* ((root (closure.engine:layout-html
                 "<table cellspacing='0'><tbody><tr><td id='d' rowspan='0'>Tall</td><td id='r'>R</td></tr><tr><td id='e'>E</td></tr></tbody><tfoot><tr><td id='f'>F</td><td>G</td></tr></tfoot></table>
@@ -11251,6 +11301,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-cell-percent)
   (test-col-percent)
   (test-align-middle)
+  (test-div-align-blocks)
   (test-rowspan-zero)
   (test-marquee-spacing)
   (test-marquee-used-spacing)

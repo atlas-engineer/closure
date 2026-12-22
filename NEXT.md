@@ -703,7 +703,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/wpt/editing/editing-0/contenteditable/contenteditable-overflow-height.html`: Keep an empty editing host one line tall when overflow clips
 - `html/wpt/editing/the-hidden-attribute/hidden-until-found-004.html`: Paint lightblue until-found backgrounds and keep contained sizes matched
 - `html/wpt/obsolete/requirements-for-implementations/the-marquee-element-0/marquee-min-intrinsic-size.html`: Align an inline-block around a marquee on the marquee line baseline
+- `html/wpt/rendering/non-replaced-elements/flow-content-0/div-align.html`: Align block descendants for HTML align left, center, and right
 
 ## Next
 
-1. `html/wpt/rendering/non-replaced-elements/flow-content-0/div-align.html`
+1. `html/wpt/rendering/non-replaced-elements/form-controls/select-sizing-001.html`

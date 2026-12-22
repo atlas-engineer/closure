@@ -664,6 +664,39 @@ Indented group options count only for a list select."
       (used-line-height style)
       content-h))
 
+(defun zero-margin-p (value)
+  (or (null value) (and (numberp value) (zerop value))))
+
+(defun parent-block-align (el)
+  "Inherited HTML align of EL's parent, or NIL."
+  (let ((parent (and (dom-element-p el) (dom-node-parent el))))
+    (when (dom-element-p parent)
+      (let ((style (dom-element-style parent)))
+        (and style (computed-block-align style))))))
+
+(defun aligned-block-margin-left (el style avail bw ml)
+  "Used margin-left after a parent's align=left/center/right.
+Auto margins already place the block. A specified margin on the side that
+alignment would keep is preserved, matching the legacy block alignment of
+the HTML align attribute."
+  (let ((align (parent-block-align el)))
+    (if (or (null align)
+            (inline-level-p el)
+            (member (computed-position style) '(:absolute :fixed))
+            (member (computed-float style) '(:left :right))
+            (eq (computed-ml style) :auto)
+            (eq (computed-mr style) :auto))
+        ml
+        (cond
+          ((and (eq align :center)
+                (zero-margin-p (computed-ml style))
+                (zero-margin-p (computed-mr style)))
+           (/ (max 0d0 (- avail bw)) 2d0))
+          ((and (eq align :right)
+                (zero-margin-p (computed-ml style)))
+           (max 0d0 (- avail bw (or (definite-length (computed-mr style) avail) 0d0))))
+          (t ml)))))
+
 (defun layout-block (el x y avail-w avail-h containing &key shrink
                                                  intrude-left intrude-right intrude-span)
   (let* ((style (dom-element-style el))
@@ -685,6 +718,7 @@ Indented group options count only for a list select."
                                      specified-h)))
                   (setf cw (* content-h ratio)
                         bw (+ cw bl br pl pr)))))
+            (setf ml (aligned-block-margin-left el style avail-w bw ml))
             (setf (box-x box) (+ x ml)
                   (box-y box) y
                   (box-w box) bw)

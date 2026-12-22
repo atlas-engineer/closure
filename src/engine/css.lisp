@@ -48,6 +48,8 @@
   (line-height nil)
   (line-height-mult nil)
   (text-align :start)
+  ;; Legacy HTML align=left/center/right also aligns in-flow block descendants.
+  (block-align nil)
   (direction :ltr)
   (text-indent 0d0)
   (letter-spacing 0d0)
@@ -2808,7 +2810,8 @@ with no failing candidate. Barred controls and ordinary elements match neither."
             (t
              (setf (computed-line-height style) (len value))
              (setf (computed-line-height-mult style) nil))))
-         (:text-align (setf (computed-text-align style) value))
+         (:text-align (setf (computed-text-align style) value
+                            (computed-block-align style) nil))
          (:direction (when value (setf (computed-direction style) value)))
          (:text-transform (when value (setf (computed-text-transform style) value)))
          (:text-indent
@@ -2976,6 +2979,7 @@ with no failing candidate. Barred controls and ordinary elements match neither."
       (setf (computed-line-height s) (computed-line-height parent))
       (setf (computed-line-height-mult s) (computed-line-height-mult parent))
       (setf (computed-text-align s) (computed-text-align parent))
+      (setf (computed-block-align s) (computed-block-align parent))
       (setf (computed-direction s) (computed-direction parent))
       (setf (computed-writing-mode s) (computed-writing-mode parent))
       (setf (computed-text-transform s) (computed-text-transform parent))
@@ -3249,7 +3253,12 @@ author font-size still wins."
                               ((string= value "right") :right)
                               ((string= value "justify") :justify)
                               ((string= value "left") :left))))
-             (when align (setf (computed-text-align style) align)))))))))
+             (when align
+               (setf (computed-text-align style) align
+                     ;; left/center/right also align block descendants.
+                     ;; justify only changes inline alignment.
+                     (computed-block-align style)
+                     (if (member align '(:left :center :right)) align nil))))))))))
 
 (defun apply-bgcolor-presentational (element style specified)
   "bgcolor on body, table, row, and cell. An author background wins."
