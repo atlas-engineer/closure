@@ -2946,6 +2946,57 @@
                       12d0)
                    2d0)))))
 
+(defun test-details-content-background ()
+  (let* ((png "/tmp/closure-details-content-bg.png")
+         (root (closure.engine:render-html
+                "<style>
+                   details::details-content { background: aqua; }
+                 </style>
+                 <details id='open' open>
+                   <summary id='sum'>S</summary>
+                   <div id='body'>C</div>
+                 </details>
+                 <details id='shut'>
+                   <summary id='closed'>S</summary>
+                   <div id='hidden'>C</div>
+                 </details>"
+                :width 200 :height 80
+                :stylesheet "body{margin:0} div{margin:0}"
+                :output png))
+         (details (closure.engine:find-box root "open"))
+         (body (closure.engine:find-box root "body"))
+         (summary (closure.engine:find-box root "sum"))
+         (closed (closure.engine:find-box root "closed"))
+         (content (and details
+                       (find "::details-content" (closure.engine::box-children details)
+                             :key #'closure.engine::box-tag :test #'string=))))
+    (check "an open details paints ::details-content behind its body"
+           (and content body summary
+                (equal (closure.engine:style-value content :background-color)
+                       '(0d0 1d0 1d0 1d0))
+                (~ (closure.engine:box-y body) (closure.engine:box-y content))))
+    (multiple-value-bind (r g b)
+        (png-rgb png
+                 (round (+ (closure.engine:box-x body) 40d0))
+                 (round (+ (closure.engine:box-y body) 4d0)))
+      (check "the details content background is aqua"
+             (and (< r 8) (> g 247) (> b 247))))
+    (multiple-value-bind (r g b)
+        (png-rgb png
+                 (round (+ (closure.engine:box-x summary) 40d0))
+                 (round (+ (closure.engine:box-y summary) 4d0)))
+      (check "the summary row stays outside the details content background"
+             (and (> r 247) (> g 247) (> b 247))))
+    (when closed
+      (multiple-value-bind (r g b)
+          (png-rgb png
+                   (round (+ (closure.engine:box-x closed) 40d0))
+                   (round (+ (closure.engine:box-y closed)
+                             (closure.engine:box-height closed)
+                             4d0)))
+        (check "a closed details does not paint a content background"
+               (and (> r 247) (> g 247) (> b 247)))))))
+
 (defun test-details-group-insertion ()
   (let ((root (closure.engine:layout-html
                "<div id=slot></div>
@@ -13428,6 +13479,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-details-content-pseudo-attr)
   (test-details-subgrid-display-contents)
   (test-details-flex-content-box)
+  (test-details-content-background)
   (test-details-hidden-first-summary)
   (test-details-direct-summary-marker)
   (test-details-group-insertion)

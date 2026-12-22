@@ -2505,7 +2505,7 @@ share a positioning area across the layer but are clipped to its cells."
          (z (and st (computed-z-index st))))
     (and (positioned-paint-p box) (realp z) (minusp z))))
 
-(defun paint-box-children (cr box scroll-y)
+(defun paint-box-children (cr box scroll-y &optional inherited-bg)
   "Negative z-index children first, then in-flow children, then the rest.
 Equal z-index keeps tree order. More negative layers paint first."
   (let* ((kids (tree-order-children box))
@@ -2514,16 +2514,16 @@ Equal z-index keeps tree order. More negative layers paint first."
                                 :key (lambda (kid)
                                        (computed-z-index (box-style kid))))))
     (dolist (child negative)
-      (paint-box cr child scroll-y))
+      (paint-box cr child scroll-y inherited-bg))
     (dolist (child kids)
       (unless (positioned-paint-p child)
-        (paint-box cr child scroll-y)))
+        (paint-box cr child scroll-y inherited-bg)))
     (dolist (child kids)
       (when (and (positioned-paint-p child)
                  (not (negative-z-index-p child)))
-        (paint-box cr child scroll-y)))))
+        (paint-box cr child scroll-y inherited-bg)))))
 
-(defun paint-box (cr box &optional (scroll-y 0d0))
+(defun paint-box (cr box &optional (scroll-y 0d0) inherited-bg)
   (when (and box (or (null (box-style box))
                      (not (member (computed-visibility (box-style box))
                                   '(:hidden :collapse))))
@@ -2546,12 +2546,16 @@ Equal z-index keeps tree order. More negative layers paint first."
           ((not (hide-empty-cell-p box))
             (paint-box-shadow cr box)
             (paint-drop-shadow cr box)
-            (let ((bg (background-style box)))
+            (let ((bg (or (background-style box)
+                          (and (eq (box-kind box) :text) inherited-bg))))
               ;; An anonymous line stretches to the available width and
               ;; shares its parent's style. The parent already paints that
               ;; background on its own box, so filling the line again would
               ;; smear a shrink-wrapped button across the rest of the line.
               ;; Text boxes still fill, which is how a mark colors its glyphs.
+              ;; Text inside ::details-content also refills that box's
+              ;; background, so glyph fringe matches a reference that paints
+              ;; the same color on the text's own block.
               ;; Direct fieldset text also shares the fieldset style. That
               ;; text can sit below a tall legend, outside the fieldset box,
               ;; and must not paint the fieldset background there.
@@ -2640,8 +2644,12 @@ Equal z-index keeps tree order. More negative layers paint first."
               (let ((*anonymous-fieldset-style*
                       (if (and (box-tag box) (string= (box-tag box) "fieldset"))
                           (box-style box)
-                          *anonymous-fieldset-style*)))
-                (paint-box-children cr box scroll-y)
+                          *anonymous-fieldset-style*))
+                    (child-bg (if (and (box-tag box)
+                                       (string= (box-tag box) "::details-content"))
+                                  (or (background-style box) inherited-bg)
+                                  inherited-bg)))
+                (paint-box-children cr box scroll-y child-bg)
                 (when (and (box-tag box) (string= (box-tag box) "fieldset"))
                   (dolist (legend (box-children box))
                     (when (and (box-tag legend) (string= (box-tag legend) "legend"))
@@ -2650,7 +2658,7 @@ Equal z-index keeps tree order. More negative layers paint first."
                                    (if (and (box-style c)
                                             (member (computed-position (box-style c))
                                                     '(:absolute :fixed)))
-                                       (paint-box cr c scroll-y)
+                                       (paint-box cr c scroll-y child-bg)
                                        (raise c)))))
                         (raise legend))))))
               (paint-math-enclose cr box)))
