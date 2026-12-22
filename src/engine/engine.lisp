@@ -122,7 +122,7 @@ script element after style and layout. Left unset until that engine exists.")
    input[type=date], input[type=month], input[type=week], input[type=datetime-local] {
      box-sizing: border-box; width: auto; height: 23px; padding: 0 0 0 4px;
      border: 1px solid #767676; font-family: monospace; }
-   select { background: #efefef; border: 1px solid #767676; padding: 0; }
+   select { color: black; background: #efefef; border: 1px solid #767676; padding: 0; }
    textarea { font-family: monospace; background: #fff; border: 1px solid #767676; padding: 2px; width: 175px; height: 34px; white-space: pre-wrap; overflow: auto; }
    button:disabled {
      color: rgba(16, 16, 16, 0.3);

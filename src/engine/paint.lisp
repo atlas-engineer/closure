@@ -972,13 +972,21 @@ Returns the lines and, for each line, the paragraph it came from."
                                          (- (fceiling (+ (box-x box) (box-w box))) cx)
                                          (- (fceiling (+ (box-y box) (box-h box))) cy)))
                       (cairo-clip cr))
-                    (cairo-move-to cr x0
-                                   (+ (box-y box) bt pt
-                                      (font-ascent (computed-font-size use)
-                                                   (computed-font-family use)
-                                                   (computed-font-weight use)
-                                                   (computed-font-style use))))
-                    (cairo-show-text cr label)
+                    (let ((baseline (+ (box-y box) bt pt
+                                       (font-ascent (computed-font-size use)
+                                                    (computed-font-family use)
+                                                    (computed-font-weight use)
+                                                    (computed-font-style use)))))
+                      (cairo-move-to cr x0 baseline)
+                      (cairo-show-text cr label)
+                      ;; Ancestor text-decoration does not propagate into a select.
+                      ;; The control still paints a decoration it sets itself.
+                      (when (string= (dom-element-tag el) "select")
+                        (paint-decoration-kinds cr
+                                                (make-box :x x0 :y (box-y box)
+                                                          :w adv :h (box-h box)
+                                                          :style use :element el)
+                                                baseline use)))
                     (cairo-restore cr))))))))))
 
 (defun paint-password (cr box)
@@ -1589,9 +1597,18 @@ It does not apply when borders are collapsed."
                                                   (cairo-weight wt))
                                               fs)
                            (set-color cr (if disabled faded (computed-color st)))
-                           (cairo-move-to cr (+ x 3d0 (if grouped 16d0 0d0))
-                                          (+ y (/ (max 0d0 (- rowh fh)) 2d0) ascent))
-                           (cairo-show-text cr text)))))))))))
+                           (let* ((tx (+ x 3d0 (if grouped 16d0 0d0)))
+                                  (baseline (+ y (/ (max 0d0 (- rowh fh)) 2d0) ascent))
+                                  (adv (text-advance text fs fam
+                                                     (if (eq kind :label) :bold wt)
+                                                     fst)))
+                             (cairo-move-to cr tx baseline)
+                             (cairo-show-text cr text)
+                             ;; A list select likewise ignores ancestor decorations.
+                             (paint-decoration-kinds cr
+                                                     (make-box :x tx :y y :w adv :h rowh
+                                                               :style st :element el)
+                                                     baseline st))))))))))))
 
 (defun paint-select-arrow (cr box)
   "The downward triangle in the select's right gutter."

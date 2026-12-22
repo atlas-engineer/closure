@@ -6009,6 +6009,92 @@ two</xmp><p id='n' style='width:40px'><nobr id='nb'>nobr text</nobr></p>"
                 (~ (closure.engine:box-width rtl-box) (closure.engine:box-width closed))
                 (~ (closure.engine:box-height rtl-box) (closure.engine:box-height closed))))))
 
+(defun test-select-text-decoration ()
+  (labels ((marked-row (path box y)
+             (let ((x0 (floor (+ (closure.engine:box-x box) 3d0)))
+                   (x1 (floor (+ (closure.engine:box-x box)
+                                 (min 28d0 (- (closure.engine:box-width box) 4d0))))))
+               (loop for x from x0 to x1
+                     count (multiple-value-bind (r g b) (png-rgb path x y)
+                             (declare (ignore r))
+                             ;; A 1px underline is split across two rows, and a
+                             ;; red label paints a red line. Field gray stays
+                             ;; above this, including a selected list row.
+                             (or (< g 180) (< b 180))))))
+           (underline-p (path box &optional (baseline (closure.engine::box-baseline box)))
+             (let* ((y0 (floor (+ (closure.engine:box-y box) (or baseline 0d0) 1d0)))
+                    ;; Stay above the bottom border. A 1px field edge is marked
+                    ;; the same way as an underline.
+                    (y1 (min (+ y0 3)
+                             (floor (+ (closure.engine:box-y box)
+                                       (closure.engine:box-height box)
+                                       -2d0)))))
+               (loop for y from y0 to y1
+                     thereis (>= (marked-row path box y) 6))))
+           (overline-p (path box)
+             ;; Skip the top border. An overline sits on the first interior rows,
+             ;; above the label glyphs.
+             (let ((y0 (floor (+ (closure.engine:box-y box) 1d0)))
+                   (y1 (floor (+ (closure.engine:box-y box) 2d0))))
+               (loop for y from y0 to y1
+                     thereis (>= (marked-row path box y) 6))))
+           (red-label (path box)
+             (loop for x from (floor (+ (closure.engine:box-x box) 3d0))
+                     to (floor (+ (closure.engine:box-x box) 22d0))
+                   thereis (loop for y from (floor (+ (closure.engine:box-y box) 3d0))
+                                   to (floor (+ (closure.engine:box-y box)
+                                                (- (closure.engine:box-height box) 3d0)))
+                                 thereis (multiple-value-bind (r g b) (png-rgb path x y)
+                                           (and (> r 160) (< g 80) (< b 80)))))))
+    (let* ((plain-html "<select id='s'><option>Foobar</option></select>")
+           (wrapped-html "<div style='color:red;text-decoration:underline overline'><select id='s'><option>Foobar</option></select></div>")
+           (own-html "<select id='s' style='color:red;text-decoration:underline'><option>Foobar</option></select>")
+           (list-plain-html "<select id='s' size='2'><option>Foobar</option><option>Other</option></select>")
+           (list-html "<div style='text-decoration:underline'><select id='s' size='2'><option>Foobar</option><option>Other</option></select></div>")
+           (plain-out "/tmp/closure-engine-select-plain.png")
+           (wrapped-out "/tmp/closure-engine-select-wrapped.png")
+           (own-out "/tmp/closure-engine-select-own-decoration.png")
+           (list-plain-out "/tmp/closure-engine-select-list-plain.png")
+           (list-out "/tmp/closure-engine-select-list-decoration.png")
+           (plain (closure.engine:render-html plain-html :width 180 :height 40
+                                             :output plain-out
+                                             :stylesheet "body{margin:0}"))
+           (wrapped (closure.engine:render-html wrapped-html :width 180 :height 40
+                                               :output wrapped-out
+                                               :stylesheet "body{margin:0}"))
+           (own (closure.engine:render-html own-html :width 180 :height 40
+                                           :output own-out
+                                           :stylesheet "body{margin:0}"))
+           (list-plain (closure.engine:render-html list-plain-html :width 180 :height 60
+                                                  :output list-plain-out
+                                                  :stylesheet "body{margin:0}"))
+           (listed (closure.engine:render-html list-html :width 180 :height 60
+                                              :output list-out
+                                              :stylesheet "body{margin:0}"))
+           (plain-box (closure.engine:find-box plain "s"))
+           (wrapped-box (closure.engine:find-box wrapped "s"))
+           (own-box (closure.engine:find-box own "s"))
+           (list-plain-box (closure.engine:find-box list-plain "s"))
+           (list-box (closure.engine:find-box listed "s")))
+      (check "select decoration boxes"
+             (and plain-box wrapped-box own-box list-plain-box list-box))
+      (check "an ancestor color does not recolor a select label"
+             (and wrapped-box (not (red-label wrapped-out wrapped-box))))
+      (check "ancestor underline and overline do not decorate a closed select"
+             (and plain-box wrapped-box
+                  (not (underline-p wrapped-out wrapped-box))
+                  (not (overline-p wrapped-out wrapped-box))
+                  (not (underline-p plain-out plain-box))))
+      (check "a select can still color and underline its own label"
+             (and own-box
+                  (red-label own-out own-box)
+                  (underline-p own-out own-box)))
+      (check "an ancestor underline does not decorate a list select"
+             (and list-plain-box list-box
+                  (not (underline-p list-out list-box 14d0))
+                  (eq (underline-p list-out list-box 14d0)
+                      (underline-p list-plain-out list-plain-box 14d0)))))))
+
 (defun test-select-last-selected ()
   (let* ((root (closure.engine:layout-html
                 "<select id='s'><option selected>Red</option>
@@ -12949,6 +13035,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-select-line-height-block-size)
   (test-select-button-min-height)
   (test-select-display-inline)
+  (test-select-text-decoration)
   (test-select-last-selected)
   (test-optgroup-disabled)
   (test-selectedcontent)
