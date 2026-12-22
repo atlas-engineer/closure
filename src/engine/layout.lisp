@@ -3250,41 +3250,46 @@ outside the border box, so the box is content plus padding plus one border."
              (dom-element-style parent)
              (eq (computed-visibility (dom-element-style parent)) :collapse)))))
 
-(defun append-row-group-backgrounds (kids rows row-boxes)
-  "A thead, tbody, or tfoot background sits behind its rows."
-  (let ((groups nil))
-    (loop for row in rows
-          for cells in row-boxes
-          when cells
-          do (let ((parent (and (dom-element-p row) (dom-node-parent row))))
-               (when (row-group-p parent)
-                 (let ((found (assoc parent groups)))
-                   (if found
-                       (setf (cdr found) (append (cdr found) cells))
-                       (push (cons parent (copy-list cells)) groups))))))
-    (dolist (pair (nreverse groups) kids)
-      (let* ((group (car pair))
-             (cells (cdr pair))
-             (st (dom-element-style group))
-             (img (and st (computed-background-image st)))
-             (bg (and st (computed-background st))))
-        (when (and cells
-                   (or (stringp img)
-                       (and (consp bg) (not (eq (car bg) :px)))))
-          (let* ((x0 (reduce #'min cells :key #'box-x))
-                 (y0 (reduce #'min cells :key #'box-y))
-                 (x1 (reduce #'max cells :key (lambda (k) (+ (box-x k) (box-w k)))))
-                 (y1 (reduce #'max cells :key (lambda (k) (+ (box-y k) (box-h k))))))
-            (setf kids
-                  (append kids
-                          (list (make-box :kind :block
-                                          :element group
-                                          :tag (dom-element-tag group)
-                                          :style st
-                                          :id (dom-element-id group)
-                                          :x x0 :y y0
-                                          :w (- x1 x0)
-                                          :h (- y1 y0)))))))))))
+(defstruct (table-background-box (:include box))
+  ;; References to the table's cells, not children to lay out or paint again.
+  cells)
+
+(defun table-background-layer (node kind cells &optional top bottom)
+  "Position the background over the layer, but paint only in its cells."
+  (when cells
+    (let ((x0 (reduce #'min cells :key #'box-x))
+          (y0 (or top (reduce #'min cells :key #'box-y)))
+          (x1 (reduce #'max cells :key (lambda (c) (+ (box-x c) (box-w c)))))
+          (y1 (or bottom (reduce #'max cells :key (lambda (c) (+ (box-y c) (box-h c)))))))
+      (make-table-background-box :kind kind :element node :style (dom-element-style node)
+                                 :tag (dom-element-tag node) :id (dom-element-id node)
+                                 :x x0 :y y0 :w (- x1 x0) :h (- y1 y0)
+                                 :cells cells))))
+
+(defun place-row-backgrounds (rows row-boxes)
+  "Row groups paint below rows. A spanning cell belongs to its starting row."
+  (let ((groups nil)
+        (layers nil))
+    (flet ((background-p (node)
+             (let ((st (dom-element-style node)))
+               (and st (or (computed-background st)
+                           (computed-background-gradient st)
+                           (stringp (computed-background-image st)))))))
+      (loop for row in rows
+            for cells in row-boxes
+            for parent = (dom-node-parent row)
+            when cells do
+              (when (background-p row)
+                (push (table-background-layer row :table-row cells) layers))
+              (when (and (row-group-p parent) (background-p parent))
+                (let ((group (assoc parent groups)))
+                  (unless group
+                    (setf group (list parent))
+                    (push group groups))
+                  (dolist (cell cells) (push cell (cdr group)))))))
+    (nconc (loop for (group . cells) in (nreverse groups)
+                 collect (table-background-layer group :table-row-group cells))
+           (nreverse layers))))
 
 (defun collapsed-column-flags (el ncols)
   "True for each column whose col or colgroup is visibility:collapse."
@@ -3355,10 +3360,6 @@ the run."
                        specs)))))))
     (nreverse specs)))
 
-(defstruct (table-column-box (:include box (kind :table-column)))
-  ;; References to the table's cells, not children to lay out or paint again.
-  cells)
-
 (defun place-column-boxes (specs origins)
   "Column groups paint below columns. Each layer covers cells originating
 in its range, even when a cell spans into another column group."
@@ -3372,13 +3373,7 @@ in its range, even when a cell spans into another column group."
         (start 0))
     (flet ((layer (node from to)
              (let ((cells (loop for i from from below to append (aref origins i))))
-               (when cells
-                 (let ((left (reduce #'min cells :key #'box-x))
-                       (right (reduce #'max cells :key (lambda (c) (+ (box-x c) (box-w c))))))
-                   (make-table-column-box :element node :style (dom-element-style node)
-                                          :tag (dom-element-tag node) :id (dom-element-id node)
-                                          :x left :y top :w (- right left) :h (- bottom top)
-                                          :cells cells))))))
+               (table-background-layer node :table-column cells top bottom))))
       (loop for ((node span group) next) on specs
             for end = (min (length origins) (+ start span))
             while (< start (length origins))
@@ -3951,7 +3946,9 @@ widths are kept. Columns without one share what remains."
                     (decf yy share)))
                 (when collapse
                   (dolist (cb cells) (inset-collapsed-cell cb)))
-                (setf kids (append (nreverse cells) kids))
+                ;; Both lists are in reverse order. Keep the row-boxes list
+                ;; intact for height adjustments and background layers.
+                (setf kids (append cells kids))
                 (setf prev-row cells)
                 (incf yy (+ rh (cond
                                  (collapse 0d0)
@@ -4013,32 +4010,6 @@ widths are kept. Columns without one share what remains."
                           (+ (loop for i from index below last
                                    sum (or (nth i row-heights) 0d0))
                              (* row-gap (max 0 (1- count)))))))))
-            ;; A row background sits behind its cells. Appended here so the
-            ;; later nreverse paints it first.
-            (loop for row in rows
-                  for cells in row-boxes
-                  when cells
-                  do (let* ((rst (and (dom-element-p row) (dom-element-style row)))
-                            (img (and rst (computed-background-image rst)))
-                            (bg (and rst (computed-background rst))))
-                       (when (or (stringp img)
-                                 (and (consp bg) (not (eq (car bg) :px))))
-                         (let* ((x0 (reduce #'min cells :key #'box-x))
-                                (y0 (reduce #'min cells :key #'box-y))
-                                (x1 (reduce #'max cells
-                                            :key (lambda (k) (+ (box-x k) (box-w k)))))
-                                (y1 (reduce #'max cells
-                                            :key (lambda (k) (+ (box-y k) (box-h k))))))
-                           (setf kids
-                                 (append kids
-                                         (list (make-box :kind :block
-                                                         :element row
-                                                         :tag "tr"
-                                                         :style rst
-                                                         :id (dom-element-id row)
-                                                         :x x0 :y y0
-                                                         :w (- x1 x0)
-                                                         :h (- y1 y0)))))))))
             (when (and cap-el cap-bottom
                        (dom-element-style cap-el)
                        (not (eq (computed-display (dom-element-style cap-el)) :none)))
@@ -4047,7 +4018,6 @@ widths are kept. Columns without one share what remains."
                   (setf cap placed)
                   (incf yy (box-h placed)))))
             (when cap (push cap kids))
-            (setf kids (append-row-group-backgrounds kids rows row-boxes))
             ;; Column backgrounds paint behind row groups, rows, and cells.
             (setf (box-x box) (+ x ml)
                   (box-y box) y
@@ -4055,6 +4025,7 @@ widths are kept. Columns without one share what remains."
                   (box-h box) (+ (- yy y bt pt) bt bb pt pb)
                   (box-children box) (nconc (when column-origins
                                               (place-column-boxes column-specs column-origins))
+                                            (place-row-backgrounds rows row-boxes)
                                             (nreverse kids)))
             ;; align=center on an auto-width table. solve-width only
             ;; centers a table whose width was set in CSS.

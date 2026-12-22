@@ -7715,6 +7715,29 @@ mono two</pre>")
       (check "a tfoot bgcolor paints behind its cells" (blue-p c))
       (check "a cell background covers the row group" (green-p own)))))
 
+(defun test-row-background ()
+  (let* ((out "/tmp/closure-engine-row-bg.png")
+         (root (closure.engine:render-html
+                "<table><tr bgcolor='red'><td id='tall' rowspan='2'></td><td id='top'></td></tr>
+                        <tr style='background:blue'><td id='bottom'></td></tr></table>"
+                :width 100 :height 60 :output out
+                :stylesheet "body{margin:0} table{border-spacing:6px}
+                             td{width:24px;height:16px;padding:0}"))
+         (tall (closure.engine:find-box root "tall"))
+         (top (closure.engine:find-box root "top"))
+         (bottom (closure.engine:find-box root "bottom")))
+    (flet ((sample (column row &optional (dx 4) (dy 4))
+             (multiple-value-list
+              (png-rgb out (round (+ (closure.engine:box-x column) dx))
+                           (round (+ (closure.engine:box-y row) dy))))))
+      (check "a spanning cell keeps its starting row's background"
+             (and (equal (sample tall bottom) '(255 0 0))
+                  (equal (sample top top) '(255 0 0))
+                  (equal (sample bottom bottom) '(0 0 255))))
+      (check "row backgrounds leave horizontal and vertical border spacing clear"
+             (and (equal (sample top top -3) '(255 255 255))
+                  (equal (sample bottom bottom 4 -3) '(255 255 255)))))))
+
 (defun test-colgroup-background ()
   (let* ((out "/tmp/closure-engine-colgroup-bg.png")
          (root (closure.engine:render-html
@@ -9565,6 +9588,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-rowspan-zero)
   (test-marquee-spacing)
   (test-row-group-background)
+  (test-row-background)
   (test-colgroup-background)
   (test-col-background)
   (test-col-bgcolor)

@@ -659,7 +659,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/video`: Suppress video fallback content during layout
 - `html/canvas`: Suppress canvas fallback content during layout
 - `html/colgroup`: Paint column group backgrounds per originating cell beneath child columns
+- `html/tr`: Paint table row backgrounds per cell while preserving cell overrides and border spacing
 
 ## Next
 
-1. `html/tr`
+1. `html/input/search`

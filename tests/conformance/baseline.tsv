@@ -116,7 +116,7 @@ html/caption	PASS
 html/col	PASS
 html/colgroup	PASS
 html/tbody	PASS
-html/tr	FAIL
+html/tr	PASS
 html/thead	PASS
 html/tfoot	PASS
 html/td/colspan	PASS
