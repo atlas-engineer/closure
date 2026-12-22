@@ -2224,8 +2224,16 @@ Each pair shares a column, with the superscript above the subscript."
                    (avoid (if (and (> float-span 0d0) (< offset float-span)) float-avoid 0d0))
                    (indent (if (zerop line-i) (used-text-indent style width) 0d0))
                    (used (reduce #'+ line :key #'box-step :initial-value 0d0))
+                   ;; A text run is painted at its layout advance, which can
+                   ;; be a fraction wider than the cursor step. Align to that
+                   ;; painted edge so an RTL or end-aligned run stays inside.
+                   (painted (let ((at 0d0)
+                                  (end 0d0))
+                              (dolist (item line end)
+                                (setf end (max end (+ at (box-w item))))
+                                (incf at (box-step item)))))
                    (align (computed-text-align style))
-                   (slack (max 0d0 (- width fudge avoid indent used)))
+                   (slack (max 0d0 (- width fudge avoid indent (max used painted))))
                    (justify-extra (if (and (eq align :justify)
                                            (not (eq line (car (last lines)))))
                                       (let* ((last-word (find-if (lambda (item)

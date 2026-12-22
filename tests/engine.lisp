@@ -9704,7 +9704,37 @@ mono two</pre>")
     (check "bdi skips isolated text and finds the first strong letter inside em"
            (and outer (eq (closure.engine::computed-direction (closure.engine::box-style outer)) :rtl)))
     (check "an explicit dir overrides bdi's automatic direction"
-           (and fixed (eq (closure.engine::computed-direction (closure.engine::box-style fixed)) :ltr)))))
+           (and fixed (eq (closure.engine::computed-direction (closure.engine::box-style fixed)) :ltr))))
+  (let* ((html "<div id='box' style='position:relative;width:100px;height:40px;background:red'>
+                  <bdi id='auto' dir='foo' style='display:block;width:100px;height:40px'>
+                    <span id='left' style='position:absolute;left:0;top:0;width:50px;height:40px;background:green'></span>
+                    <span id='run' style='display:inline-block;width:50px;height:40px;background:green;color:green'>&#x05EA;</span>
+                  </bdi>
+                </div>")
+         (out "/tmp/closure-engine-bdi-invalid.png")
+         (root (closure.engine:render-html html :width 160 :height 60 :output out
+                                          :stylesheet "body{margin:0}"))
+         (auto (closure.engine:find-box root "auto"))
+         (run (closure.engine:find-box root "run"))
+         (text (labels ((walk (box)
+                          (when box
+                            (or (and (eq (closure.engine::box-kind box) :text)
+                                     (string= (closure.engine::box-text box) "ת")
+                                     box)
+                                (some #'walk (closure.engine::box-children box))))))
+                 (walk run))))
+    (check "an invalid bdi dir follows the first strong character"
+           (and auto run text
+                (eq (closure.engine::computed-direction (closure.engine::box-style auto)) :rtl)
+                (> (closure.engine:box-x run) 40d0)))
+    (check "the rtl text run stays inside its span"
+           (and text run
+                (<= (+ (closure.engine:box-x text) (closure.engine:box-width text))
+                    (+ (closure.engine:box-x run) (closure.engine:box-width run)))))
+    (multiple-value-bind (r g b) (png-rgb out 100 8)
+      (format t "~&  bdi edge pixel: ~D ~D ~D~%" r g b)
+      (check "rtl text paint stays inside the bdi square"
+             (and (> r 250) (> g 250) (> b 250))))))
 
 (defun test-hidden-attr ()
   (let* ((html "<p id='a' hidden>secret</p><p id='b'>shown</p><span id='d' hidden>xxxx</span><span id='e'>y</span><p id='c' hidden style='display:block'>forced</p><p id='u' hidden='until-found'>later</p>")

@@ -693,7 +693,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/template`: Keep template contents inert so their styles and scripts stay unused.
 - `html/slot/assignment`: Assign named slot content from a declarative shadow root
 - `html/marquee`: Place a marquee using its hspace and vspace margins.
+- `html/wpt/dom/directionality/bdi-element-invalid-dir.html`: Keep an RTL text run inside its line when the painted advance exceeds the cursor step.
 
 ## Next
 
-1. `html/wpt/dom/directionality/bdi-element-invalid-dir.html`
+1. `html/wpt/dom/elements/global-attributes/dir_auto-N-EN.html`
