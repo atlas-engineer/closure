@@ -9349,6 +9349,58 @@ mono two</pre>")
               (check "a meter without bounds stays green"
                      (and (< pr 40) (> pg 100) (< pb 40))))))))))
 
+(defun test-meter-fallback ()
+  (let* ((html "<meter id='m' min='10' max='20' value='15'><span id='f'>secret</span></meter>
+                <meter id='half' value='0.5'></meter>
+                <meter id='under' min='10' max='20' value='0'></meter>
+                <meter id='empty' min='10' max='20' value='10'></meter>
+                <meter id='over' min='10' max='20' value='30'></meter>
+                <meter id='full' min='10' max='20' value='20'></meter>
+                <meter id='lowopt' value='0.1' low='0.2' high='0.8' optimum='0.1'></meter>
+                <meter id='midopt' value='0.5' low='0.2' high='0.8' optimum='0.1'></meter>
+                <meter id='faropt' value='0.9' low='0.2' high='0.8' optimum='0.1'></meter>")
+         (path "/tmp/closure-engine-meter-fallback.png")
+         (root (closure.engine:render-html html :width 120 :height 180
+                                          :stylesheet "body{margin:0} meter{display:block}"
+                                          :output path)))
+    (check "meter fallback stays in the DOM without creating a box"
+           (and (closure.engine:find-box root "m")
+                (null (closure.engine:find-box root "f"))
+                (equal "secret" (closure.engine::dom-text-content
+                                 (closure.engine::box-element
+                                  (closure.engine:find-box root "m"))))))
+    (labels ((at (id dx)
+               (let ((box (closure.engine:find-box root id)))
+                 (and box
+                      (multiple-value-list
+                       (png-rgb path
+                                (round (+ (closure.engine:box-x box) dx))
+                                (round (+ (closure.engine:box-y box)
+                                          (/ (closure.engine:box-height box) 2d0)))))))))
+      (destructuring-bind (mr mg mb) (at "m" 16d0)
+        (destructuring-bind (hr hg hb) (at "half" 16d0)
+          (destructuring-bind (ur ug ub) (at "under" 16d0)
+            (destructuring-bind (er eg eb) (at "empty" 16d0)
+              (destructuring-bind (or og ob) (at "over" 60d0)
+                (destructuring-bind (fr fg fb) (at "full" 60d0)
+                  (destructuring-bind (lr lg lb) (at "lowopt" 4d0)
+                    (destructuring-bind (yr yg yb) (at "midopt" 16d0)
+                      (destructuring-bind (ar ag ab) (at "faropt" 16d0)
+                        (check "meter clamp and fallback paints" (and mr hr ur er or fr lr yr ar))
+                        (check "a ranged meter fills the same half as value 0.5"
+                               (and (< mr 40) (> mg 80) (< mb 40)
+                                    (< hr 40) (> hg 80) (< hb 40)))
+                        (check "a meter value below min stays empty"
+                               (and (> ur 200) (> ug 200) (> ub 200)
+                                    (> er 200) (> eg 200) (> eb 200)))
+                        (check "a meter value above max fills the track"
+                               (and (< or 40) (> og 80) (< ob 40)
+                                    (< fr 40) (> fg 80) (< fb 40)))
+                        (check "an optimum below low is green, yellow, then red"
+                               (and (< lr 40) (> lg 80) (< lb 40)
+                                    (> yr 200) (> yg 150) (< yb 40)
+                                    (> ar 180) (< ag 80) (< ab 40)))))))))))))))
+
 (defun test-textarea-wrap ()
   (let* ((html "<textarea id='off' wrap='off' cols='8'>one two three</textarea>
                 <textarea id='soft' wrap='soft' cols='8'>one two three</textarea>
@@ -10361,6 +10413,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-canvas-fallback)
   (test-canvas-size)
   (test-meter-color)
+  (test-meter-fallback)
   (test-textarea-wrap)
   (test-input-size)
   (test-textarea-size)

@@ -688,7 +688,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/selectedcontent`: Clone the selected option into selectedcontent
 - `html/output`: Paint an output element's scripted value as its text content
 - `html/progress`: Hide progress fallback and clamp the painted value to max
+- `html/meter`: Hide meter fallback so the ranged gauge value paints alone.
 
 ## Next
 
-1. `html/meter`
+1. `html/fieldset/disabled`

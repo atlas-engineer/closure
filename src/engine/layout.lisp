@@ -62,8 +62,8 @@ is 19.92, and Chromium lays that out as 19.90625."
            (dom-node-children element)))
 
 (defun flow-children (element)
-  ;; Media, canvas, and progress fallback stay in the DOM but never participate in layout.
-  (when (member (dom-element-tag element) '("audio" "video" "canvas" "progress") :test #'string=)
+  ;; Media, canvas, progress, and meter fallback stay in the DOM but never participate in layout.
+  (when (member (dom-element-tag element) '("audio" "video" "canvas" "progress" "meter") :test #'string=)
     (return-from flow-children nil))
   ;; Select the first direct summary before filtering or flattening CSS boxes.
   (if (and (string-equal (dom-element-tag element) "details")

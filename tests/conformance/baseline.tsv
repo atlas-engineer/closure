@@ -175,7 +175,7 @@ html/output	PASS
 html/select/value	PASS
 html/input/value-update	PASS
 html/progress	PASS
-html/meter	FAIL
+html/meter	PASS
 html/fieldset/disabled	FAIL
 html/legend	PASS
 html/dialog	PASS
