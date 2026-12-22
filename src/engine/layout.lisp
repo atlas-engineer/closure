@@ -918,6 +918,37 @@ an auto-height fieldset."
                            (> need (box-h box)))
                   (setf (box-h box) need)))))))))
 
+(defun select-base-appearance-p (el)
+  "True when EL is a select using appearance: base-select."
+  (when (and (dom-element-p el)
+             (string-equal (dom-element-tag el) "select"))
+    (let* ((style (dom-element-style el))
+           (value (style-value style :appearance))
+           (raw (extra-raw-text style :appearance)))
+      (or (eq value :base-select)
+          (eq value :base)
+          (and raw (member (string-downcase (string-trim '(#\Space #\Tab #\Newline) raw))
+                           '("base-select" "base")
+                           :test #'string=))))))
+
+(defun clamp-base-select-min-size (box el style avail-w)
+  "A customizable dropdown keeps a used size of at least 24px by max(1lh, 24px)."
+  (when (and (select-base-appearance-p el)
+             (null (select-list-rows el)))
+    (multiple-value-bind (bt br bb bl) (border4 style)
+      (multiple-value-bind (pt pr pb pl) (pad4 style avail-w)
+        (let* ((extra-w (+ bl br pl pr))
+               (extra-h (+ bt bb pt pb))
+               (min-w 24d0)
+               (min-h (max 24d0 (used-line-height style)))
+               (border-box (eq (computed-box-sizing style) :border-box))
+               (floor-w (if border-box (max min-w extra-w) (+ min-w extra-w)))
+               (floor-h (if border-box (max min-h extra-h) (+ min-h extra-h))))
+          (when (< (box-w box) floor-w)
+            (setf (box-w box) floor-w))
+          (when (< (box-h box) floor-h)
+            (setf (box-h box) floor-h)))))))
+
 (defun select-choice-width (el style &key indent-groups)
   "Widest option or optgroup label, which is what sets a select's width.
 Indented group options count only for a list select."
@@ -1399,6 +1430,7 @@ the HTML align attribute."
                               ;; is a couple of pixels taller than the font.
                               (setf (box-w box) (+ adv bl br pl pr 17.5d0)
                                     (box-h box) (+ lh 2d0 bt bb pt pb)))))))
+                  (clamp-base-select-min-size box el style avail-w)
                   (when (member (dom-element-tag el) '("button" "input" "select") :test #'string=)
                     (let* ((fs (computed-font-size style))
                            (fam (computed-font-family style))

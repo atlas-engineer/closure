@@ -166,7 +166,8 @@
  "grid-row-start" "grid-row-end" "grid-area"
  "top" "right" "bottom" "left" "inset"
  "transform" "backface-visibility" "content" "quotes" "column-count" "list-style" "list-style-type" "list-style-position" "list-style-image"
- "animation" "animation-name" "animation-duration" "animation-iteration-count" "all")
+ "animation" "animation-name" "animation-duration" "animation-iteration-count" "all"
+ "appearance")
 
 (defparameter *inherited-properties*
   '(:color :font-size :font-weight :font-style :font-family
@@ -1766,6 +1767,8 @@ Return a color list, or NIL when the value is rejected."
                    (string= (tok-text (car tokens)) "none"))
               :none)
              (t (url-from-tokens tokens))))
+      ((:appearance)
+       (kw '("none" "auto" "base" "base-select")))
       ((:animation-name)
        (when (and tokens (eq (tok-kind (car tokens)) :ident))
          (if (string= (tok-text (car tokens)) "none") :none (tok-text (car tokens)))))

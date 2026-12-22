@@ -610,7 +610,7 @@ css/parse/animation-timing-function	FAIL
 css/supports/animation-timing-function	FAIL
 css/parse/animation-trigger	FAIL
 css/supports/animation-trigger	FAIL
-css/parse/appearance	FAIL
+css/parse/appearance	PASS
 css/supports/appearance	FAIL
 css/parse/aspect-ratio	FAIL
 css/supports/aspect-ratio	FAIL

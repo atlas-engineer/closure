@@ -5943,6 +5943,37 @@ two</xmp><p id='n' style='width:40px'><nobr id='nb'>nobr text</nobr></p>"
     (check "changing the select refreshes selectedcontent"
            (and host (equal "one" (closure.engine::dom-text-content host))))))
 
+(defun test-base-select-min-size ()
+  (let* ((root (closure.engine:layout-html
+                "<select id='native' style='width:10px;height:10px'></select>
+                 <select id='small' style='appearance:base-select;width:10px;height:10px'></select>
+                 <select id='floor' style='appearance:base-select;width:24px;height:24px'></select>
+                 <select id='wide' style='appearance:base-select;width:40px;height:40px'></select>
+                 <select id='tallfont' style='appearance:base-select;width:10px;height:10px;font-size:32px;line-height:36px'></select>"
+                :width 320 :height 160
+                :stylesheet "body{margin:0}"))
+         (native (closure.engine:find-box root "native"))
+         (small (closure.engine:find-box root "small"))
+         (floor (closure.engine:find-box root "floor"))
+         (wide (closure.engine:find-box root "wide"))
+         (tallfont (closure.engine:find-box root "tallfont")))
+    (check "a native select can be narrower than the base-select minimum"
+           (and native (< (closure.engine:box-width native) 24d0)))
+    (check "an undersized base-select uses the empty minimum"
+           (and small floor
+                (~ (closure.engine:box-width small) (closure.engine:box-width floor) 0.1d0)
+                (~ (closure.engine:box-height small) (closure.engine:box-height floor) 0.1d0)
+                (>= (closure.engine:box-width small) 24d0)
+                (>= (closure.engine:box-height small) 24d0)))
+    (check "a base-select larger than the minimum keeps the specified size"
+           (and wide
+                (~ (closure.engine:box-width wide) 42d0 0.1d0)
+                (~ (closure.engine:box-height wide) 42d0 0.1d0)))
+    (check "a tall line-height raises the base-select minimum above 24px"
+           (and tallfont
+                (>= (closure.engine:box-height tallfont) 36d0)
+                (>= (closure.engine:box-width tallfont) 24d0)))))
+
 (defun test-output-value ()
   (flet ((painted (root word)
            (let ((found nil))
@@ -12763,6 +12794,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-select-last-selected)
   (test-optgroup-disabled)
   (test-selectedcontent)
+  (test-base-select-min-size)
   (test-output-value)
   (test-option-label)
   (test-button-label)
