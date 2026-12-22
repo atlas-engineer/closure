@@ -8251,6 +8251,20 @@ mono two</pre>")
               (check "a progress with a value still fills from the left"
                      (and (< hr 40) (> hb 200))))))))))
 
+(defun test-canvas-fallback ()
+  (let* ((root (closure.engine:layout-html
+                "<canvas id='chart'><button id='fallback'>Data</button></canvas>
+                 <canvas style='display:contents'><button id='flat'>Data</button></canvas>
+                 <button id='after'>Next</button>"))
+         (chart (closure.engine:find-box root "chart")))
+    (check "inline canvas fallback remains in the DOM without creating a box"
+           (and chart
+                (equal "Data" (closure.engine::dom-text-content (closure.engine::box-element chart)))
+                (null (closure.engine:find-box root "fallback"))))
+    (check "display:contents does not expose canvas fallback or hide following siblings"
+           (and (null (closure.engine:find-box root "flat"))
+                (closure.engine:find-box root "after")))))
+
 (defun test-canvas-size ()
   (let* ((root (closure.engine:layout-html
                 "<canvas id='c' width='40' height='20'></canvas>
@@ -9298,6 +9312,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-optgroup-list)
   (test-fieldset-disabled)
   (test-progress-indeterminate)
+  (test-canvas-fallback)
   (test-canvas-size)
   (test-meter-color)
   (test-textarea-wrap)

@@ -657,7 +657,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/area/hit`: Hit-test image map areas in document order using image-relative coordinates
 - `html/audio/controls`: Exclude audio fallback content from layout
 - `html/video`: Suppress video fallback content during layout
+- `html/canvas`: Suppress canvas fallback content during layout
 
 ## Next
 
-1. `html/canvas`
+1. `html/colgroup`

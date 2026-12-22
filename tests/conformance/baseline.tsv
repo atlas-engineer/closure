@@ -109,7 +109,7 @@ html/object/fallback	PASS
 html/object/unsupported	PASS
 html/video	PASS
 html/track	PASS
-html/canvas	FAIL
+html/canvas	PASS
 html/canvas/default-size	PASS
 html/table	PASS
 html/caption	PASS
