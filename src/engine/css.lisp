@@ -2631,6 +2631,14 @@ with no failing candidate. Barred controls and ordinary elements match neither."
                      (plusp (length raw))
                      (char= (char raw (1- (length raw))) #\%))
             (setf raw (html-dimension-raw (subseq raw 0 (1- (length raw))))))
+          ;; A cell width of zero is auto. A percentage zero still sizes the cell.
+          (when (and raw
+                     (string= name "width")
+                     (member (dom-element-tag element) '("td" "th") :test #'string-equal)
+                     (not (find #\% raw)))
+            (let ((n (ignore-errors (parse-integer raw :junk-allowed t))))
+              (when (and n (zerop n))
+                (setf raw nil))))
           (when raw
             (let ((decl (make-css-decl :property (intern (string-upcase name) :keyword)
                                        :raw raw :origin :author :order 0)))

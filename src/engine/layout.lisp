@@ -799,13 +799,33 @@ the HTML align attribute."
                                                            (+ (box-y box) bt pt flow-y)
                                                            cw child-h cont :shrink t)))
                                    (when fb
-                                     (cond
-                                       ((eq (computed-float cs) :right)
-                                        (setf (box-x fb) (- (+ content-x cw) (box-w fb))
-                                              float-avoid (box-w fb)))
-                                       (t
-                                        (setf (box-x fb) content-x
-                                              float-right (+ content-x (box-w fb)))))
+                                     ;; A later float sits beside the ones already
+                                     ;; on this line, and drops below them when
+                                     ;; the remaining width cannot hold it.
+                                     (let* ((left (if (> float-right content-x)
+                                                      float-right
+                                                      content-x))
+                                            (right (- (+ content-x cw) float-avoid))
+                                            (fw (box-w fb))
+                                            (blocked (or (> float-right content-x)
+                                                         (> float-avoid 0d0)))
+                                            (drop (and blocked
+                                                       (> fw (+ (- right left) 0.01d0))))
+                                            (y (if drop
+                                                   (+ (box-y box) bt pt float-clear)
+                                                   (+ (box-y box) bt pt flow-y))))
+                                       (when drop
+                                         (setf left content-x
+                                               right (+ content-x cw)
+                                               float-right 0d0
+                                               float-avoid 0d0))
+                                       (if (eq (computed-float cs) :right)
+                                           (progn
+                                             (place-box fb (- right fw) y)
+                                             (setf float-avoid (+ float-avoid fw)))
+                                           (progn
+                                             (place-box fb left y)
+                                             (setf float-right (+ left fw)))))
                                      (push fb kids)
                                      (setf flow-started t)
                                      (setf float-clear (max float-clear
@@ -3608,9 +3628,7 @@ counts down from the length or from start, and li value resets the sequence."
           (box-y box) y
           (box-w box) (if row bw (max bw (+ cross-cursor pl pr bl br)))
           (box-h box) (+ (if row
-                             (if cross-definite
-                                 (max cross-definite cross-cursor)
-                                 cross-cursor)
+                             (or cross-definite cross-cursor)
                              (if specified-h
                                  (max main-max (or cross-definite 0d0))
                                  main-max))

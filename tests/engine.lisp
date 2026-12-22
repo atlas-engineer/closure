@@ -4606,6 +4606,69 @@ b</div>"
     (check "an hr width is the attribute"
            (and rule (~ (closure.engine:box-width rule) 122d0)))))
 
+(defun test-table-cell-zero-width ()
+  (let* ((html "<table id='t' width='200' cellspacing='0' cellpadding='0'>
+                  <tr><td id='z' width='0'>a</td><td id='a'>a</td></tr>
+                </table>
+                <table id='u' width='200' cellspacing='0' cellpadding='0'>
+                  <tr><th id='h' width='0'>a</th><th id='b'>a</th></tr>
+                </table>
+                <table id='v' width='200' cellspacing='0' cellpadding='0'>
+                  <tr><td id='late'>a</td><td id='z2' width='0'>a</td></tr>
+                </table>
+                <table id='w' width='200' cellspacing='0' cellpadding='0'>
+                  <tr><td id='css' width='0' style='width:40px'>a</td><td id='c'>a</td></tr>
+                </table>
+                <table id='x' width='200' cellspacing='0' cellpadding='0'>
+                  <tr><td id='one' width='100'>a</td><td id='d'>a</td></tr>
+                </table>")
+         (root (closure.engine:layout-html html :width 240
+                                          :stylesheet "body{margin:0} td,th{padding:0}"))
+         (z (closure.engine:find-box root "z"))
+         (a (closure.engine:find-box root "a"))
+         (h (closure.engine:find-box root "h"))
+         (b (closure.engine:find-box root "b"))
+         (late (closure.engine:find-box root "late"))
+         (z2 (closure.engine:find-box root "z2"))
+         (css (closure.engine:find-box root "css"))
+         (c (closure.engine:find-box root "c"))
+         (one (closure.engine:find-box root "one"))
+         (d (closure.engine:find-box root "d")))
+    (check "zero-width cells" (and z a h b late z2 css c one d))
+    (check "a zero cell width shares the table"
+           (and (~ (closure.engine:box-width z) 100d0)
+                (~ (closure.engine:box-width a) 100d0)))
+    (check "a zero header width shares the table"
+           (and (~ (closure.engine:box-width h) 100d0)
+                (~ (closure.engine:box-width b) 100d0)))
+    (check "a trailing zero width still shares the table"
+           (and (~ (closure.engine:box-width late) 100d0)
+                (~ (closure.engine:box-width z2) 100d0)))
+    (check "an author width wins over a zero width attribute"
+           (and (~ (closure.engine:box-width css) 40d0)
+                (~ (closure.engine:box-width c) 160d0)))
+    (check "a positive cell width still sizes the column"
+           (and (~ (closure.engine:box-width one) 100d0)
+                (~ (closure.engine:box-width d) 100d0))))
+  (let* ((html "<div id='row' style='display:flex;flex-wrap:wrap;width:70px;height:70px;overflow:hidden'>
+                  <div id='small' style='width:50px;height:20px'></div>
+                  <div id='big' style='width:50px;height:200px'></div>
+                </div>
+                <div class='row'><div id='left' style='float:left;width:40px;height:10px'></div>
+                  <div id='next' style='float:left;width:40px;height:10px'></div></div>")
+         (root (closure.engine:layout-html html :width 200 :height 120
+                                          :stylesheet "body{margin:0}"))
+         (row (closure.engine:find-box root "row"))
+         (left (closure.engine:find-box root "left"))
+         (next (closure.engine:find-box root "next")))
+    (check "a wrapped flex container keeps its specified height"
+           (and row (~ (closure.engine:box-height row) 70d0)))
+    (check "a later left float sits beside the previous one"
+           (and left next
+                (~ (closure.engine:box-x next)
+                   (+ (closure.engine:box-x left) (closure.engine:box-width left)))
+                (~ (closure.engine:box-y next) (closure.engine:box-y left))))))
+
 (defun test-valign-attr ()
   (let* (         (html "<table>
                   <tr><td id='top' valign='top' style='height:40px'>A</td></tr>
@@ -11552,6 +11615,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-ruby-spread)
   (test-ruby)
   (test-table-size-attr)
+  (test-table-cell-zero-width)
   (test-valign-attr)
   (test-align-attr)
   (test-bgcolor)
