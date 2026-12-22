@@ -694,7 +694,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/slot/assignment`: Assign named slot content from a declarative shadow root
 - `html/marquee`: Place a marquee using its hspace and vspace margins.
 - `html/wpt/dom/directionality/bdi-element-invalid-dir.html`: Keep an RTL text run inside its line when the painted advance exceeds the cursor step.
+- `html/wpt/dom/elements/global-attributes/dir_auto-N-EN.html`: Default dir=auto to LTR when no strong character is found
 
 ## Next
 
-1. `html/wpt/dom/elements/global-attributes/dir_auto-N-EN.html`
+1. `html/wpt/dom/elements/global-attributes/dir_auto-isolate.html`

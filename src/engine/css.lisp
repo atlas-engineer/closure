@@ -2245,8 +2245,11 @@ with no failing candidate. Barred controls and ordinary elements match neither."
             (dolist (pair (expand-declaration :list-style-type mapped))
               (push (list (car pair) (cdr pair) decl '(0 0 0 0)) found))))))
     ;; dir sets direction. An author direction wins.
+    ;; dir=auto uses the first strong character, or ltr when none is found.
     (let* ((dir (and (not pseudo) (html-dir-state element)))
-           (raw (if (equal dir "auto") (html-auto-direction element) dir)))
+           (raw (if (equal dir "auto")
+                    (or (html-auto-direction element) "ltr")
+                    dir)))
       (when raw
         (let ((decl (make-css-decl :property :direction :raw raw
                                    :origin :author :order 0)))

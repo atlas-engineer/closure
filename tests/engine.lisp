@@ -9736,6 +9736,39 @@ mono two</pre>")
       (check "rtl text paint stays inside the bdi square"
              (and (> r 250) (> g 250) (> b 250))))))
 
+(defun test-dir-auto-neutral ()
+  (let* ((html "<div id='wrap' dir='rtl' style='width:200px'>
+                  <p id='plain' dir='auto'>12.5%</p>
+                  <p id='indic' dir='auto'>١٢٣</p>
+                  <p id='empty' dir='auto'></p>
+                </div>")
+         (root (closure.engine:layout-html html :width 300
+                                          :stylesheet "body,p{margin:0}"))
+         (wrap (closure.engine:find-box root "wrap"))
+         (plain (closure.engine:find-box root "plain"))
+         (indic (closure.engine:find-box root "indic"))
+         (empty (closure.engine:find-box root "empty"))
+         (text-of (lambda (box)
+                    (labels ((walk (node)
+                               (when node
+                                 (or (and (eq (closure.engine::box-kind node) :text)
+                                          node)
+                                     (some #'walk (closure.engine::box-children node))))))
+                      (walk box))))
+         (plain-text (and plain (funcall text-of plain)))
+         (indic-text (and indic (funcall text-of indic))))
+    (check "dir=auto boxes" (and wrap plain indic empty plain-text indic-text))
+    (check "an rtl parent keeps its own direction"
+           (eq (closure.engine::computed-direction (closure.engine::box-style wrap)) :rtl))
+    (check "dir=auto with only digits and neutrals defaults to ltr"
+           (and (eq (closure.engine::computed-direction (closure.engine::box-style plain)) :ltr)
+                (< (closure.engine:box-x plain-text) 5d0)))
+    (check "arabic-indic digits are not strong characters for dir=auto"
+           (and (eq (closure.engine::computed-direction (closure.engine::box-style indic)) :ltr)
+                (< (closure.engine:box-x indic-text) 5d0)))
+    (check "an empty dir=auto element defaults to ltr"
+           (eq (closure.engine::computed-direction (closure.engine::box-style empty)) :ltr))))
+
 (defun test-hidden-attr ()
   (let* ((html "<p id='a' hidden>secret</p><p id='b'>shown</p><span id='d' hidden>xxxx</span><span id='e'>y</span><p id='c' hidden style='display:block'>forced</p><p id='u' hidden='until-found'>later</p>")
          (root (closure.engine:layout-html html :width 200
@@ -10564,6 +10597,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-disabled)
   (test-dir-attr)
   (test-bdi-direction)
+  (test-dir-auto-neutral)
   (test-hidden-attr)
   (test-hidden-until-found)
   (test-reversed-list)
