@@ -655,7 +655,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/img/sizes`: Derive intrinsic image dimensions from srcset width descriptors and sizes
 - `html/img/broken-alt`: Size images with unresolved sources from their alt text
 - `html/area/hit`: Hit-test image map areas in document order using image-relative coordinates
+- `html/audio/controls`: Exclude audio fallback content from layout
 
 ## Next
 
-1. `html/audio/controls`
+1. `html/video`

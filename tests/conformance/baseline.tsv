@@ -103,7 +103,7 @@ html/img/sizes	PASS
 html/img/broken-alt	PASS
 html/area/hit	PASS
 html/iframe/srcdoc	PASS
-html/audio/controls	FAIL
+html/audio/controls	PASS
 html/map	PASS
 html/object/fallback	PASS
 html/object/unsupported	PASS

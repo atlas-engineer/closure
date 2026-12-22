@@ -1906,6 +1906,19 @@
                     (> (closure.engine:box-x b)
                        (+ (closure.engine:box-x between) 200d0))))))))
 
+(defun test-audio-fallback ()
+  (let ((root (closure.engine:layout-html
+               "<audio id='bar' controls='false'><button id='fallback'>Play</button></audio>
+                <audio controls style='display:contents'><button id='flat'>Play</button></audio>
+                <button id='after'>Next</button>")))
+    (check "controls is a boolean attribute even when its value is false"
+           (closure.engine:find-box root "bar"))
+    (check "audio controls suppress nested fallback boxes"
+           (null (closure.engine:find-box root "fallback")))
+    (check "display:contents does not expose audio fallback or hide following siblings"
+           (and (null (closure.engine:find-box root "flat"))
+                (closure.engine:find-box root "after")))))
+
 (defun test-table-layout-fixed ()
   (let* ((root (closure.engine:layout-html
                 "<table id='f' style='table-layout:fixed;width:80px'><tr><td id='a' style='white-space:nowrap'>VERYLONGWORD</td><td id='b'>B</td></tr></table>
@@ -9524,6 +9537,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-nested-object-fallback)
   (test-audio-control-parts)
   (test-audio-controls)
+  (test-audio-fallback)
   (test-table-layout-fixed)
   (test-popover)
   (test-details-no-summary)
