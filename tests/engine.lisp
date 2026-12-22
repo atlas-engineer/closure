@@ -1521,6 +1521,50 @@
     (check "an assigned valid week stays in the week field"
            (equal "2024-W02" (closure.engine::form-control-value ok)))))
 
+(defun test-time-input-value ()
+  (let* ((root (closure.engine:layout-html
+                "<input id=mid type=Time value='00:00'>
+                 <input id=frac type=time value='23:59:59.999'>
+                 <input id=hour type=time value='24:00'>
+                 <input id=min type=time value='23:60'>
+                 <input id=sec type=time value='12:00:60'>
+                 <input id=long type=time value='12:00:00.0000'>
+                 <input id=short type=time value='1:45'>
+                 <input id=space type=time value='11:45 '>
+                 <input id=ok type=time value='12:00:00.12'>"
+                :width 900 :height 80))
+         (mid (closure.engine::box-element (closure.engine:find-box root "mid")))
+         (frac (closure.engine::box-element (closure.engine:find-box root "frac")))
+         (hour (closure.engine::box-element (closure.engine:find-box root "hour")))
+         (min (closure.engine::box-element (closure.engine:find-box root "min")))
+         (sec (closure.engine::box-element (closure.engine:find-box root "sec")))
+         (long (closure.engine::box-element (closure.engine:find-box root "long")))
+         (short (closure.engine::box-element (closure.engine:find-box root "short")))
+         (space (closure.engine::box-element (closure.engine:find-box root "space")))
+         (ok (closure.engine::box-element (closure.engine:find-box root "ok"))))
+    (check "midnight and a millisecond before midnight stay in the time field"
+           (and (equal "00:00" (closure.engine::form-control-value mid))
+                (equal "00:00" (closure.engine::control-label mid))
+                (equal "23:59:59.999" (closure.engine::form-control-value frac))
+                (equal "23:59:59.999" (closure.engine::control-label frac))))
+    (check "hour 24, minute 60, second 60, four fractional digits, a short hour, and a trailing space empty the field"
+           (and (equal "" (closure.engine::form-control-value hour))
+                (equal "" (closure.engine::form-control-value min))
+                (equal "" (closure.engine::form-control-value sec))
+                (equal "" (closure.engine::form-control-value long))
+                (equal "" (closure.engine::form-control-value short))
+                (equal "" (closure.engine::form-control-value space))
+                (equal "" (closure.engine::control-label hour))))
+    (check "two fractional digits stay visible"
+           (equal "12:00:00.12" (closure.engine::control-label ok)))
+    (closure.engine::set-form-control-value ok "12:00:0")
+    (check "an assigned short second clears the time field"
+           (and (equal "" (closure.engine::form-control-value ok))
+                (equal "" (closure.engine::control-label ok))))
+    (closure.engine::set-form-control-value ok "12:00:00.1")
+    (check "an assigned valid time stays in the time field"
+           (equal "12:00:00.1" (closure.engine::form-control-value ok)))))
+
 (defun test-inline-image-baseline ()
   (let ((png "/tmp/closure-inline-img.png"))
     (write-solid-png png 8 8 0.8d0 0.1d0 0.1d0)
@@ -9551,6 +9595,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-date-input-value)
   (test-month-input-value)
   (test-week-input-value)
+  (test-time-input-value)
   (test-external-css)
   (test-link-rel-whitespace)
   (test-link-media)

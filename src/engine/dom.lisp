@@ -243,6 +243,39 @@ a capital W, and a two-digit week that exists in that week-year."
   (let ((value (or raw "")))
     (if (valid-week-string-p value) value "")))
 
+(defun valid-time-string-p (string)
+  "HTML valid time string: two-digit hour 00-23, a colon, two-digit minute
+00-59, optionally a colon and two-digit second 00-59, and optionally a dot
+with one to three fractional digits."
+  (let ((n (length string)))
+    (labels ((digit-at (j)
+               (and (< j n) (ascii-digit-p (char string j))))
+             (two-digits (j)
+               (when (and (digit-at j) (digit-at (1+ j)))
+                 (+ (* 10 (- (char-code (char string j)) (char-code #\0)))
+                    (- (char-code (char string (1+ j))) (char-code #\0))))))
+      (when (and (>= n 5)
+                 (char= (char string 2) #\:))
+        (let ((hour (two-digits 0))
+              (minute (two-digits 3)))
+          (when (and hour minute (<= hour 23) (<= minute 59))
+            (cond
+              ((= n 5) t)
+              ((and (>= n 8)
+                    (char= (char string 5) #\:)
+                    (let ((second (two-digits 6)))
+                      (and second (<= second 59))))
+               (or (= n 8)
+                   (and (<= 10 n 12)
+                        (char= (char string 8) #\.)
+                        (loop for j from 9 below n always (digit-at j)))))
+              (t nil))))))))
+
+(defun time-input-value (raw)
+  "A time field keeps a valid time string and otherwise is empty."
+  (let ((value (or raw "")))
+    (if (valid-time-string-p value) value "")))
+
 (defun form-control-value (el)
   "The current value of a form control. Empty string when EL is not one."
   (let ((tag (and (dom-element-p el) (dom-element-tag el))))
@@ -274,6 +307,8 @@ a capital W, and a two-digit week that exists in that week-year."
             (month-input-value (dom-attr el "value")))
            ((string= type "week")
             (week-input-value (dom-attr el "value")))
+           ((string= type "time")
+            (time-input-value (dom-attr el "value")))
            ((member type '("checkbox" "radio") :test #'string=)
             (if (dom-attr el "checked") "on" ""))
            ((member type '("submit" "button" "reset") :test #'string=)
@@ -314,6 +349,8 @@ a capital W, and a two-digit week that exists in that week-year."
             (set-dom-attr el "value" (month-input-value text)))
            ((string= type "week")
             (set-dom-attr el "value" (week-input-value text)))
+           ((string= type "time")
+            (set-dom-attr el "value" (time-input-value text)))
            (t (set-dom-attr el "value" text))))))
     text))
 

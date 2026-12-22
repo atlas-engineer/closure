@@ -1524,7 +1524,7 @@ because the monospace dash glyph only covers part of the pixel."
           (declare (ignore br bb))
           (multiple-value-bind (pt pr pb pl) (pad4 st w)
             (declare (ignore pr pb))
-            (unless (and (dom-attr el "value") (plusp (length (dom-attr el "value"))))
+            (unless (plusp (length (form-control-value el)))
               (paint-placeholder cr st (+ x bl pl)
                                  (+ y (or (and (plusp (box-baseline box)) (box-baseline box))
                                           (+ bt pt

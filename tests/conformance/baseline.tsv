@@ -141,7 +141,7 @@ html/input/number	PASS
 html/input/date	PASS
 html/input/month	PASS
 html/input/week	PASS
-html/input/time	FAIL
+html/input/time	PASS
 html/input/datetime-local	FAIL
 html/input/password	PASS
 html/input/button	PASS
