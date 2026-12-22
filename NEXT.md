@@ -652,7 +652,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/source`: Match picture source MIME types exactly and ignore parameters
 - `html/object`: Suppress object fallback content when its image loads successfully
 - `html/img/density-correction`: Apply selected srcset density to intrinsic image sizing and painting
+- `html/img/sizes`: Derive intrinsic image dimensions from srcset width descriptors and sizes
 
 ## Next
 
-1. `html/img/sizes`
+1. `html/img/broken-alt`

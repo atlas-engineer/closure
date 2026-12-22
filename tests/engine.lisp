@@ -1668,6 +1668,25 @@
       (check "a later sizes length selects the wider image"
              (not (red-p 500))))))
 
+(defun test-srcset-width-density ()
+  (uiop:with-temporary-file (:pathname png :type "png")
+    (write-solid-png png 100 40 1d0 0d0 0d0)
+    (let* ((html (format nil "<picture>
+                               <source sizes='(min-width: 200px) 25vw, 80px' srcset='~A 100w'>
+                               <img id='pic' sizes='10px'>
+                             </picture>
+                             <img id='default' srcset='~A 100w'>"
+                         png png))
+           (root (closure.engine:layout-html html :width 200 :height 150))
+           (pic (closure.engine:find-box root "pic"))
+           (default (closure.engine:find-box root "default")))
+      (check "picture uses the matching source size for both intrinsic dimensions"
+             (and pic (= 50 (closure.engine:box-width pic))
+                  (= 20 (closure.engine:box-height pic))))
+      (check "a width descriptor without sizes uses the full viewport width"
+             (and default (= 200 (closure.engine:box-width default))
+                  (= 80 (closure.engine:box-height default)))))))
+
 (defun test-srcset-width ()
   (let* ((png (fixture-url "square.png"))
          (html (format nil "<img id='a' srcset='~A 100w, /tmp/closure-does-not-exist.png 800w' width='40' height='20'>"
@@ -9452,6 +9471,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-srcset-density)
   (test-srcset-density-correction)
   (test-srcset-sizes)
+  (test-srcset-width-density)
   (test-srcset-width)
   (test-img-srcset)
   (test-picture-source)

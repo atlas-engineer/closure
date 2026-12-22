@@ -99,7 +99,7 @@ html/video/poster	PASS
 html/input/image	PASS
 html/img/intrinsic-ratio	PASS
 html/img/density-correction	PASS
-html/img/sizes	FAIL
+html/img/sizes	PASS
 html/img/broken-alt	FAIL
 html/area/hit	FAIL
 html/iframe/srcdoc	PASS

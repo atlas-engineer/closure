@@ -264,21 +264,20 @@ A sizes list uses the first source size whose media condition matches."
 
 (defun select-srcset (srcset &optional sizes)
   "Return the selected (url width density) candidate for the current viewport."
-  (let ((cands (srcset-candidates srcset)))
-    (when cands
-      (if (some #'second cands)
-          (let* ((slot (srcset-slot sizes))
-                 (fits (remove-if (lambda (c)
-                                    (or (null (second c)) (< (second c) slot)))
-                                  cands)))
-            (if fits
-                (reduce (lambda (a b)
-                          (if (<= (second a) (second b)) a b))
-                        fits)
-                (reduce (lambda (a b)
-                          (if (>= (or (second a) 0) (or (second b) 0)) a b))
-                        cands)))
-          (reduce #'closer-density cands)))))
+  (let* ((cands (srcset-candidates srcset))
+         (widths (remove-if-not #'second cands)))
+    (cond
+      (widths
+       (let* ((slot (srcset-slot sizes))
+              (fits (remove-if (lambda (c) (< (second c) slot)) widths))
+              (chosen (if fits
+                          (reduce (lambda (a b) (if (<= (second a) (second b)) a b)) fits)
+                          (reduce (lambda (a b) (if (>= (second a) (second b)) a b)) widths))))
+         ;; A w descriptor gives image pixels; the source size gives CSS pixels.
+         (when (plusp slot)
+           (setf (third chosen) (/ (second chosen) slot)))
+         chosen))
+      (cands (reduce #'closer-density cands)))))
 
 (defun source-type-ok (type)
   "Accept an omitted or empty type, or a supported image MIME type without regard to parameters."
