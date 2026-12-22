@@ -1940,6 +1940,32 @@
       (check "an input inside a datalist does not match :valid"
              (and box (~ (closure.engine:box-height box) 9d0))))))
 
+(defun test-successful-controls ()
+  (let* ((root (closure.engine:layout-html
+                "<input name='away' form='f' value='out'>
+                 <form id='f' method='post' action='save'>
+                   <input name='plain' value='kept'>
+                   <input name='' value='blank'>
+                   <fieldset disabled>
+                     <legend><input name='legend' value='shown'></legend>
+                     <input name='locked' value='no'>
+                   </fieldset>
+                   <input name='tone' type='radio' value='warm' checked>
+                   <input name='flag' type='checkbox' checked>
+                   <select name='pick' multiple>
+                     <option value='a' selected>A</option>
+                     <option value='b'>B</option>
+                     <option value='c' selected>C</option>
+                   </select>
+                 </form>"
+                :width 500 :height 240))
+         (form (closure.engine::box-element (closure.engine:find-box root "f"))))
+    (multiple-value-bind (method url body)
+        (closure.engine::form-request form nil "file:///forms/page.html")
+      (check "successful controls keep tree order and skip barred fields"
+             (and form (eq method :post) (equal url "file:///forms/save")
+                  (equal body "away=out&plain=kept&legend=shown&tone=warm&flag=on&pick=a&pick=c"))))))
+
 (defun test-inline-image-baseline ()
   (let ((png "/tmp/closure-inline-img.png"))
     (write-solid-png png 8 8 0.8d0 0.1d0 0.1d0)
@@ -10060,6 +10086,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-out-of-range-state)
   (test-invalid-state)
   (test-valid-state)
+  (test-successful-controls)
   (test-external-css)
   (test-link-rel-whitespace)
   (test-link-media)

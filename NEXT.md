@@ -680,7 +680,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/input/state-out-of-range`: Match :out-of-range on inputs outside min and max
 - `html/input/state-invalid`: Match :invalid on controls that fail constraint validation.
 - `html/input/state-valid`: Match :valid on constraint-satisfying controls, forms, and fieldsets
+- `html/form/successful-controls`: Encode successful form controls with their submitted values
 
 ## Next
 
-1. `html/form/successful-controls`
+1. `html/label/activation`
