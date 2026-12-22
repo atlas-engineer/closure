@@ -55,6 +55,20 @@ is 19.92, and Chromium lays that out as 19.90625."
            (member (computed-display (dom-element-style node))
                    '(:inline :inline-block :inline-flex :inline-grid :inline-table)))))
 
+(defun details-summary (element)
+  (find-if (lambda (child)
+             (and (dom-element-p child)
+                  (string-equal (dom-element-tag child) "summary")))
+           (dom-node-children element)))
+
+(defun flow-children (element)
+  ;; Select the first direct summary before filtering or flattening CSS boxes.
+  (if (and (string-equal (dom-element-tag element) "details")
+           (not (dom-attr element "open")))
+      (let ((summary (details-summary element)))
+        (when summary (list summary)))
+      (dom-node-children element)))
+
 (defun flow-nodes (element)
   (let ((out nil))
     (labels ((add-generated (text style)
@@ -63,22 +77,15 @@ is 19.92, and Chromium lays that out as 19.90625."
              (walk (nodes)
                (dolist (c nodes)
                  (cond
-                   ;; A closed details shows only its summary.
-                   ((and (string= (dom-element-tag element) "details")
-                         (not (dom-attr element "open"))
-                         (or (dom-text-p c)
-                             (and (dom-element-p c)
-                                  (not (string= (dom-element-tag c) "summary")))))
-                    nil)
                    ((dom-text-p c) (push c out))
                    ((not (dom-element-p c)))
                    ((eq (computed-display (dom-element-style c)) :none))
                    ((eq (computed-display (dom-element-style c)) :contents)
-                    (walk (dom-node-children c)))
+                    (walk (flow-children c)))
                    (t (push c out))))))
       (add-generated (generated-text (dom-element-before-style element) element)
                      (dom-element-before-style element))
-      (walk (dom-node-children element))
+      (walk (flow-children element))
       (add-generated (generated-text (dom-element-after-style element) element)
                      (dom-element-after-style element))
       (nreverse out))))
@@ -703,10 +710,7 @@ Indented group options count only for a list select."
                 (setf flow-y (max flow-y float-clear))
                 ;; Chromium draws a disclosure row even when details has no summary.
                 (when (and (string-equal (dom-element-tag el) "details")
-                           (notany (lambda (c)
-                                     (and (dom-element-p c)
-                                          (string-equal (dom-element-tag c) "summary")))
-                                   (dom-node-children el)))
+                           (not (details-summary el)))
                   (let* ((lh (used-line-height style))
                          (row (make-box :kind :block :style style
                                         :x content-x
@@ -2059,7 +2063,7 @@ Each pair shares a column, with the superscript above the subscript."
                              (feed-inline (dom-node-children n) st n)
                              (emit-gap (* rs em) n)))))
                       ((eq (computed-display (dom-element-style n)) :contents)
-                       (feed-inline (dom-node-children n) st element))
+                       (feed-inline (flow-children n) st element))
                       ((and (string-equal (dom-element-tag n) "bdo")
                             (dom-element-style n)
                             (eq (computed-direction (dom-element-style n)) :rtl))
@@ -2071,7 +2075,7 @@ Each pair shares a column, with the superscript above the subscript."
                            (feed-words before (or (dom-element-before-style n)
                                                   (dom-element-style n))
                                        n))
-                         (feed-inline (dom-node-children n) (dom-element-style n) n)
+                         (feed-inline (flow-children n) (dom-element-style n) n)
                          (when after
                            (feed-words after (or (dom-element-after-style n)
                                                  (dom-element-style n))
@@ -2086,7 +2090,7 @@ Each pair shares a column, with the superscript above the subscript."
                    (feed-words (reverse after)
                                (or (dom-element-after-style el) st)
                                el))
-                 (dolist (child (reverse (dom-node-children el)))
+                 (dolist (child (reverse (flow-children el)))
                    (cond
                      ((dom-text-p child)
                       (let ((text (reverse (dom-text-text child))))

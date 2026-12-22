@@ -1,4 +1,4 @@
-html/details/first-summary	FAIL
+html/details/first-summary	PASS
 html/summary/marker	PASS
 html/summary/only-first-has-marker	FAIL
 html/details/exclusive-group	FAIL

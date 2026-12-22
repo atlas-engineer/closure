@@ -636,7 +636,8 @@ from the Lisp engine without calling Node or another browser engine.
 - Postscripts sit to the right of a multiscript base and prescripts sit to the left. Each pair shares a column.
 - mpadded width sets the advance. lspace shifts the contents right and voffset shifts them up. A leading plus is ignored.
 - An annotation is hidden. A math action shows its first child and hides the rest.
+- `html/details/first-summary`: Render only the first direct summary in closed details elements
 
 ## Next
 
-1. `html/details/first-summary`
+1. `html/summary/only-first-has-marker`

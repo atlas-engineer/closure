@@ -1915,6 +1915,16 @@
                      (closure.engine:box-height summary)
                      2d0))))))
 
+(defun test-details-hidden-first-summary ()
+  (let* ((root (closure.engine:layout-html
+                "<details id='d'><summary style='display:none'>Hidden</summary>
+                   <summary id='later'>Later</summary></details>"
+                :width 400 :height 200))
+         (details (closure.engine:find-box root "d")))
+    (check "a hidden first summary does not promote a later summary or add a fallback row"
+           (and details (null (closure.engine:find-box root "later"))
+                (zerop (closure.engine:box-height details))))))
+
 (defun test-image-one-axis ()
   (let* ((png "/tmp/closure-one-axis.png")
          (html (format nil "<img id='badw' src='/tmp/closure-does-not-exist.png' width='40' alt='Hello'>
@@ -9201,6 +9211,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-table-layout-fixed)
   (test-popover)
   (test-details-no-summary)
+  (test-details-hidden-first-summary)
   (test-image-one-axis)
   (test-image-alt)
   (test-image-alt-clip)
