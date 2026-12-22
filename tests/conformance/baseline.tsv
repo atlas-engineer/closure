@@ -163,7 +163,7 @@ html/form/successful-controls	PASS
 html/label/activation	PASS
 html/button	PASS
 html/select/size	PASS
-html/select/selection	FAIL
+html/select/selection	PASS
 html/option/label	FAIL
 html/optgroup	PASS
 html/optgroup/disabled	FAIL

@@ -5359,6 +5359,19 @@ two</xmp><p id='n' style='width:40px'><nobr id='nb'>nobr text</nobr></p>"
                   (< (abs (- g 118)) 16)
                   (< (abs (- b 118)) 16))))))
 
+(defun test-select-last-selected ()
+  (let* ((root (closure.engine:layout-html
+                "<select id='s'><option selected>Red</option>
+                 <optgroup label='Group'><option selected>Green</option></optgroup>
+                 <option>Gold</option></select>"
+                :width 240 :height 40
+                :stylesheet "body{margin:0}"))
+         (el (closure.engine::box-element (closure.engine:find-box root "s"))))
+    (check "a single select keeps the last selected option"
+           (and el
+                (equal "Green" (closure.engine::control-label el))
+                (equal "Green" (closure.engine::form-control-value el))))))
+
 (defun test-button-label ()
   (let* ((path "/tmp/closure-engine-button-label.png")
          (root (closure.engine:render-html
@@ -10301,6 +10314,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-password-paint)
   (test-image-input)
   (test-select-list)
+  (test-select-last-selected)
   (test-button-label)
   (test-math-operator)
   (test-math-script)

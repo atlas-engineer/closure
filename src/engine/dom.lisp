@@ -464,10 +464,8 @@ otherwise is empty."
       ((string= tag "textarea") (dom-text-content el))
       ((string= tag "button") (or (dom-attr el "value") (dom-text-content el)))
       ((string= tag "select")
-       (let* ((opts (form-options el))
-              (hit (or (find-if (lambda (o) (dom-attr o "selected")) opts)
-                       (first opts))))
-         (if hit (or (dom-attr hit "value") (dom-text-content hit)) "")))
+       (let ((hit (select-selected-option el)))
+         (if hit (option-control-value hit) "")))
       ((string= tag "input")
        (let ((type (string-downcase (or (dom-attr el "type") "text"))))
          (cond
@@ -748,7 +746,7 @@ Among newly inserted radios, the last checked member of a free group wins."
                 ((string= tag "select")
                  (if (dom-attr el "multiple")
                      (dolist (option (form-options el))
-                       (when (and (dom-attr option "selected")
+                       (when (and (option-selected-p option)
                                   (not (option-submission-disabled-p option)))
                          (emit name (option-control-value option))))
                      (let ((option (select-selected-option el)))
@@ -1389,10 +1387,32 @@ Return a matcher node, or NIL when PATTERN is not a valid Unicode pattern."
 (defun option-control-value (option)
   (or (dom-attr option "value") (dom-text-content option)))
 
+(defun option-select (option)
+  "The select that owns OPTION, including through an optgroup."
+  (loop for node = (and (dom-element-p option) (dom-node-parent option))
+          then (dom-node-parent node)
+        while (dom-element-p node)
+        when (string-equal (dom-element-tag node) "select")
+          return node))
+
 (defun select-selected-option (select)
-  (let ((opts (form-options select)))
-    (or (find-if (lambda (option) (dom-attr option "selected")) opts)
-        (unless (dom-attr select "multiple") (first opts)))))
+  "The option a select currently shows. A single-select keeps the last selected option."
+  (when (and (dom-element-p select) (string-equal (dom-element-tag select) "select"))
+    (let ((opts (form-options select)))
+      (or (find-if (lambda (option) (dom-attr option "selected"))
+                   opts
+                   :from-end (not (dom-attr select "multiple")))
+          (unless (dom-attr select "multiple") (first opts))))))
+
+(defun option-selected-p (option)
+  "HTML selectedness: a single-select keeps only its chosen option selected."
+  (and (dom-element-p option)
+       (string-equal (dom-element-tag option) "option")
+       (let ((select (option-select option)))
+         (cond
+           ((null select) (and (dom-attr option "selected") t))
+           ((dom-attr select "multiple") (and (dom-attr option "selected") t))
+           (t (eq option (select-selected-option select)))))))
 
 (defun select-placeholder-option (select)
   "The first empty option of a required dropdown, or NIL."
