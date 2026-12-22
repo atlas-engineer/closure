@@ -1937,6 +1937,30 @@
                 (null (closure.engine::box-marker nested))
                 (eq (closure.engine::box-marker direct) :disclosure-open)))))
 
+(defun test-details-group-insertion ()
+  (let ((root (closure.engine:layout-html
+               "<div id=slot></div>
+                <details name=faq open><summary id=current>Current</summary></details>
+                <details name=FAQ open><summary id=other>Other</summary></details>
+                <details name='' open><summary id=a>A</summary></details>
+                <details name='' open><summary id=b>B</summary></details>
+                <script>
+                  document.getElementById('slot').innerHTML =
+                    '<details name=faq open><summary id=added>Added</summary><div id=body>Body</div></details>';
+                </script>"
+               :width 400 :height 200)))
+    (flet ((marker (id)
+             (let ((box (closure.engine:find-box root id)))
+               (and box (closure.engine::box-marker box)))))
+      (check "inserting a group member earlier in the tree keeps the existing member open"
+             (and (eq (marker "current") :disclosure-open)
+                  (eq (marker "added") :disclosure-closed)
+                  (null (closure.engine:find-box root "body"))))
+      (check "details group names are case-sensitive and empty names do not group"
+             (and (eq (marker "other") :disclosure-open)
+                  (eq (marker "a") :disclosure-open)
+                  (eq (marker "b") :disclosure-open))))))
+
 (defun test-image-one-axis ()
   (let* ((png "/tmp/closure-one-axis.png")
          (html (format nil "<img id='badw' src='/tmp/closure-does-not-exist.png' width='40' alt='Hello'>
@@ -9225,6 +9249,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-details-no-summary)
   (test-details-hidden-first-summary)
   (test-details-direct-summary-marker)
+  (test-details-group-insertion)
   (test-image-one-axis)
   (test-image-alt)
   (test-image-alt-clip)

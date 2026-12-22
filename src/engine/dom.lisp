@@ -322,6 +322,29 @@
     (dolist (c (dom-node-children node))
       (drop-isindex-forms c))))
 
+(defun enforce-details-groups (parent)
+  "Keep only the first open details per nonempty, case-sensitive name."
+  (let ((groups (make-hash-table :test #'equal)))
+    (labels ((visit (node)
+               (when (and (dom-element-p node)
+                          (string= (dom-element-tag node) "details")
+                          (dom-attr node "open"))
+                 (let ((name (dom-attr node "name")))
+                   (when (plusp (length name))
+                     (if (gethash name groups)
+                         (remove-dom-attr node "open")
+                         (setf (gethash name groups) t)))))
+               (unless (eq node parent)
+                 (dolist (child (dom-node-children node))
+                   (visit child)))))
+      ;; Existing members take precedence over newly inserted innerHTML,
+      ;; even when the insertion point precedes them in tree order.
+      (loop for root = parent then (dom-node-parent root)
+            while (dom-node-parent root)
+            finally (visit root))
+      (dolist (child (dom-node-children parent))
+        (visit child)))))
+
 (defun import-document (html5-document)
   (let ((doc (make-dom-document)))
     (html5-parser:element-map-children
@@ -332,6 +355,7 @@
     (setf (dom-node-children doc) (nreverse (dom-node-children doc)))
     (dolist (c (dom-node-children doc))
       (drop-isindex-forms c))
+    (enforce-details-groups doc)
     doc))
 
 (defun document-title-text (doc)
@@ -400,6 +424,8 @@
          (when imported (push imported kids))))
      frag)
     (setf (dom-node-children el) (nreverse kids))
+    (when (find-element el "details")
+      (enforce-details-groups el))
     html))
 
 (defun import-document-child (node parent)

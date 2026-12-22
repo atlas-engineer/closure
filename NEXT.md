@@ -638,7 +638,8 @@ from the Lisp engine without calling Node or another browser engine.
 - An annotation is hidden. A math action shows its first child and hides the rest.
 - `html/details/first-summary`: Render only the first direct summary in closed details elements
 - `html/summary/only-first-has-marker`: Show disclosure markers only on the first direct summary of each details element
+- `html/details/exclusive-group`: Keep only the first open details element in each named group
 
 ## Next
 
-1. `html/details/exclusive-group`
+1. `html/link/rel-token`
