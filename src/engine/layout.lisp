@@ -2134,12 +2134,17 @@ Each pair shares a column, with the superscript above the subscript."
                                (or (dom-element-before-style el) st)
                                el))))
              (align-kind (item)
-               ;; A cell's vertical-align positions the cell in the row.
-               ;; The text inside still sits on the baseline.
+               ;; Direct text borrows the container's style. Its vertical-align
+               ;; positions the container in its parent, not these text runs.
                (let ((st (or (box-style item) style)))
-                 (if (and st (eq (computed-display st) :table-cell))
+                 (if (or (and (eq (box-kind item) :text) (eq st style))
+                         (eq (computed-display st) :table-cell))
                      :baseline
                      (or (computed-vertical-align st) :baseline))))
+             (leading-above (height text-height)
+               ;; Split even negative leading the same way for the strut
+               ;; and text runs, leaving any odd pixel below the baseline.
+               (floor (- height text-height) 2))
              (raw-y (item)
                "Item top relative to the parent baseline. Smaller is higher."
                (let* ((base (if (plusp (box-baseline item)) (box-baseline item) (box-h item)))
@@ -2158,10 +2163,11 @@ Each pair shares a column, with the superscript above the subscript."
       (setf lines (nreverse lines)
             next-starts (nreverse next-starts))
       (when lines
-        (let ((line-boxes nil)
-              (yy y)
-              (parent-asc (font-ascent font family weight fstyle))
-              (parent-desc (font-descent font family weight fstyle)))
+        (let* ((line-boxes nil)
+               (yy y)
+               (parent-asc (font-ascent font family weight fstyle))
+               (parent-desc (font-descent font family weight fstyle))
+               (strut-asc (+ parent-asc (leading-above lh (+ parent-asc parent-desc)))))
           (let ((line-i 0))
           (dolist (line lines)
             (when (> line-i 0)
@@ -2205,25 +2211,19 @@ Each pair shares a column, with the superscript above the subscript."
                                                   (and (eq align :start) rtl))
                                               slack)
                                              (t 0d0)))))
-                   (top (- parent-asc))
-                   ;; Line gap sits below the descent, so the strut is the
-                   ;; full line height, not just the glyphs.
-                   (bottom (- lh parent-asc)))
+                   (top (- strut-asc))
+                   (bottom (- lh strut-asc)))
               (incf line-i)
               (dolist (item line)
                 (unless (member (align-kind item) '(:top :bottom :text-top :text-bottom))
                   (let* ((ry (raw-y item))
                          (st (or (box-style item) style))
-                         ;; Text keeps its line gap. A replaced or atomic box
-                         ;; contributes only its own height. An even gap is
-                         ;; split above and below the glyphs; a single pixel
-                         ;; of gap stays below, which is where a 16px line puts it.
+                         ;; Glyphs can extend outside the CSS line height.
+                         ;; Replaced and atomic boxes contribute their own height.
                          (extent (if (eq (box-kind item) :text)
-                                     (max (box-h item) (used-line-height st))
+                                     (used-line-height st)
                                      (box-h item)))
-                         (above (if (eq (box-kind item) :text)
-                                    (float (floor (/ (max 0d0 (- extent (box-h item))) 2d0)))
-                                    0d0)))
+                         (above (leading-above extent (box-h item))))
                     (multiple-value-bind (mt mr mb ml) (inline-control-margin item width)
                       (declare (ignore mr ml))
                       (setf top (min top (- ry mt above))

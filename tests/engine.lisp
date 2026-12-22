@@ -2023,6 +2023,31 @@
     (check "br starts the next line at the same edge"
            (and one two (~ (closure.engine:box-x two) (closure.engine:box-x one))))))
 
+(defun test-br-tight-lines ()
+  (let* ((root (closure.engine:layout-html
+                "one<br><br>two" :width 200 :height 80
+                :stylesheet "body{font-size:20px;line-height:12px}"))
+         (ys (text-ys root))
+         (one (cdr (assoc "one" ys :test #'string=)))
+         (two (cdr (assoc "two" ys :test #'string=))))
+    (check "consecutive br elements advance two line heights even when glyphs are taller"
+           (and one two (= 24 (- two one))))))
+
+(defun test-br-inline-block-alignment ()
+  (let* ((root (closure.engine:layout-html
+                "<span id=a>one<br>two</span><span id=b>three<br>four</span>"
+                :width 200 :height 100
+                :stylesheet "span{display:inline-block;width:80px;font-size:16px;line-height:30px}
+                             #b{vertical-align:top}"))
+         (ys (text-ys root)))
+    (flet ((offset (word id)
+             (- (cdr (assoc word ys :test #'string=))
+                (closure.engine:box-y (closure.engine:find-box root id)))))
+      (check "vertical-align positions the inline block, not the lines inside it"
+             (and (= (offset "one" "a") (offset "three" "b"))
+                  (= (offset "two" "a") (offset "four" "b"))
+                  (= 30 (- (offset "four" "b") (offset "three" "b"))))))))
+
 (defun test-image-alt-clip ()
   (let* ((html "<img id='gone' src='/tmp/closure-does-not-exist.png' alt='WWWWWWWWWWWW' width='24' height='16'>")
          (out "/tmp/closure-engine-alt-clip.png")
@@ -9345,6 +9370,8 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-float-both)
   (test-float-below)
   (test-br)
+  (test-br-tight-lines)
+  (test-br-inline-block-alignment)
   (test-nested-inline)
   (test-link-underline)
   (test-link-underline-nested)

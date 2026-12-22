@@ -86,7 +86,7 @@ html/bdi	PASS
 html/ruby	PASS
 html/rt	PASS
 html/rtc	PASS
-html/br	FAIL
+html/br	PASS
 html/wbr	PASS
 html/nobr	PASS
 html/img	PASS
@@ -364,7 +364,7 @@ css/pseudo/first-line	FAIL
 css/pseudo/empty-generated-box	FAIL
 css/content/quotes	PASS
 css/fonts/percentage-size	PASS
-css/fonts/unitless-leading	FAIL
+css/fonts/unitless-leading	PASS
 css/fonts/percentage-leading	FAIL
 css/fonts/shorthand	PASS
 css/fonts/shorthand-resets-omitted	FAIL
@@ -373,9 +373,9 @@ css/text/capitalize-preserves-case	FAIL
 css/text/language-sensitive-uppercase	FAIL
 css/text/align-last	FAIL
 css/text/decoration-shorthand-color	PASS
-css/text/soft-wrap	FAIL
-css/text/nowrap	FAIL
-css/text/pre-line-preserves-breaks	FAIL
+css/text/soft-wrap	PASS
+css/text/nowrap	PASS
+css/text/pre-line-preserves-breaks	PASS
 css/color/currentcolor	PASS
 css/color/short-alpha-hex	PASS
 css/color/modern-rgb	PASS
