@@ -3355,49 +3355,41 @@ the run."
                        specs)))))))
     (nreverse specs)))
 
-(defun place-column-boxes (el cells)
-  "Boxes for col and colgroup that cover the same area as the columns."
-  (let* ((specs (table-column-specs el))
-         (grid-top (and cells (reduce #'min cells :key #'box-y)))
-         (grid-bottom (and cells (reduce #'max cells
-                                         :key (lambda (k) (+ (box-y k) (box-h k))))))
-         (top grid-top)
-         (ordered (and top
-                       (sort (remove-if-not (lambda (k) (< (abs (- (box-y k) top)) 0.5d0)) cells)
-                             #'< :key #'box-x)))
-         (boxes nil)
-         (groups nil)
-         (i 0))
-    (dolist (spec specs)
-      (destructuring-bind (node span group) spec
-        (let ((slice (loop for k from 0 below span
-                           for cell = (nth (+ i k) ordered)
-                           when cell collect cell)))
-          (when slice
-            (let* ((x0 (reduce #'min slice :key #'box-x))
-                   (right (reduce #'max slice :key (lambda (k) (+ (box-x k) (box-w k)))))
-                   (col-box (make-box :kind :table-column :style (dom-element-style node)
-                                      :element node :tag (dom-element-tag node)
-                                      :id (dom-element-id node)
-                                      :x x0 :y grid-top
-                                      :w (- right x0)
-                                      :h (- grid-bottom grid-top))))
-              (push col-box boxes)
-              (when (and group (not (eq group node)))
-                (let ((existing (find group groups :key #'box-element)))
-                  (if existing
-                      (let ((edge (max (+ (box-x existing) (box-w existing))
-                                       (+ (box-x col-box) (box-w col-box)))))
-                        (setf (box-x existing) (min (box-x existing) (box-x col-box))
-                              (box-w existing) (- edge (box-x existing))))
-                      (push (make-box :kind :table-column :style (dom-element-style group)
-                                      :element group :tag "colgroup" :id (dom-element-id group)
-                                      :x x0 :y grid-top
-                                      :w (- right x0)
-                                      :h (- grid-bottom grid-top))
-                            groups))))))
-          (incf i span))))
-    (nreconc groups (nreverse boxes))))
+(defstruct (table-column-box (:include box (kind :table-column)))
+  ;; References to the table's cells, not children to lay out or paint again.
+  cells)
+
+(defun place-column-boxes (specs origins)
+  "Column groups paint below columns. Each layer covers cells originating
+in its range, even when a cell spans into another column group."
+  (let ((top (loop for cells across origins when cells
+                   minimize (reduce #'min cells :key #'box-y)))
+        (bottom (loop for cells across origins when cells
+                      maximize (reduce #'max cells :key (lambda (c) (+ (box-y c) (box-h c))))))
+        (groups nil)
+        (columns nil)
+        (group-start 0)
+        (start 0))
+    (flet ((layer (node from to)
+             (let ((cells (loop for i from from below to append (aref origins i))))
+               (when cells
+                 (let ((left (reduce #'min cells :key #'box-x))
+                       (right (reduce #'max cells :key (lambda (c) (+ (box-x c) (box-w c))))))
+                   (make-table-column-box :element node :style (dom-element-style node)
+                                          :tag (dom-element-tag node) :id (dom-element-id node)
+                                          :x left :y top :w (- right left) :h (- bottom top)
+                                          :cells cells))))))
+      (loop for ((node span group) next) on specs
+            for end = (min (length origins) (+ start span))
+            while (< start (length origins))
+            do (unless (eq node group)
+                 (push (layer node start end) columns))
+               (unless (and group (eq group (third next)) (< end (length origins)))
+                 (when group
+                   (push (layer group group-start end) groups))
+                 (setf group-start end))
+               (setf start end)))
+    (delete nil (nreconc groups (nreverse columns)))))
 
 (defun apply-table-border-attr (el)
   "The border attribute is a 1px inset on each cell and an outset frame
@@ -3762,6 +3754,8 @@ widths are kept. Columns without one share what remains."
                  (space-x (if collapse 0d0 (computed-border-spacing-x style)))
                  (space-y (if collapse 0d0 (computed-border-spacing-y style)))
                  (gap (if collapse 0d0 (if (> space-x 0d0) space-x (computed-column-gap style))))
+                 (column-specs (table-column-specs el))
+                 (column-origins (and column-specs (make-array ncols :initial-element nil)))
                  (specified (numberp (definite-length (computed-width style) avail-w)))
                  (fixed-layout (and specified
                                     (eq (computed-table-layout style) :fixed)))
@@ -3777,7 +3771,7 @@ widths are kept. Columns without one share what remains."
                               0d0)))
             (unless specified
               (let ((col-i 0))
-                (dolist (spec (table-column-specs el))
+                (dolist (spec column-specs)
                   (destructuring-bind (node span group) spec
                     (declare (ignore group))
                     (let ((w (and (string-equal (dom-element-tag node) "col")
@@ -3902,6 +3896,8 @@ widths are kept. Columns without one share what remains."
                       (unless (> rspan 1)
                         (setf rh (max rh (box-h cb))))
                       (push cb cells)
+                      (when (and column-origins (< col ncols))
+                        (push cb (aref column-origins col)))
                       (when (> rspan 1)
                         (push (list cb (length row-heights) rspan) rowspans))
                       (dotimes (i span)
@@ -4053,16 +4049,13 @@ widths are kept. Columns without one share what remains."
             (when cap (push cap kids))
             (setf kids (append-row-group-backgrounds kids rows row-boxes))
             ;; Column backgrounds paint behind row groups, rows, and cells.
-            (dolist (col (place-column-boxes el (remove-if-not
-                                                 (lambda (k)
-                                                   (member (or (box-tag k) "") '("td" "th") :test #'string=))
-                                                 kids)))
-              (setf kids (append kids (list col))))
             (setf (box-x box) (+ x ml)
                   (box-y box) y
                   (box-w box) bw
                   (box-h box) (+ (- yy y bt pt) bt bb pt pb)
-                  (box-children box) (nreverse kids))
+                  (box-children box) (nconc (when column-origins
+                                              (place-column-boxes column-specs column-origins))
+                                            (nreverse kids)))
             ;; align=center on an auto-width table. solve-width only
             ;; centers a table whose width was set in CSS.
             (when (and (not specified)

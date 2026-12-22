@@ -1887,6 +1887,29 @@ An author margin in the framed document still wins."
                 (paint-clipped-document cr box text abs
                                         (frame-margin-style (box-element box))))))))))
 
+(defun paint-column-background (cr box)
+  "Fill each cell separately, leaving border spacing to the table. Images
+share a positioning area across the layer but are clipped to its cells."
+  (let* ((style (box-style box))
+         (color (computed-background style))
+         (image (or (computed-background-gradient style)
+                    (stringp (computed-background-image style)))))
+    (when (or color image)
+      (let ((cells (remove-if #'hide-empty-cell-p (table-column-box-cells box))))
+        (when color
+          (set-color cr (color-or color style))
+          (dolist (cell cells)
+            (cairo-rectangle cr (box-x cell) (box-y cell) (box-w cell) (box-h cell))
+            (cairo-fill cr)))
+        (when image
+          (cairo-save cr)
+          (dolist (cell cells)
+            (cairo-rectangle cr (box-x cell) (box-y cell) (box-w cell) (box-h cell)))
+          (cairo-clip cr)
+          (paint-background-gradient cr box)
+          (paint-background-image cr box)
+          (cairo-restore cr))))))
+
 (defun paint-box (cr box &optional (scroll-y 0d0))
   (when (and box (or (null (box-style box))
                      (not (member (computed-visibility (box-style box))
@@ -1901,8 +1924,9 @@ An author margin in the framed document still wins."
       (apply-transform cr box)
       (let ((opacity (if (box-style box) (computed-opacity (box-style box)) 1d0)))
         (when (< opacity 1d0) (cairo-push-group cr))
-        (let ((skip-chrome (hide-empty-cell-p box)))
-          (unless skip-chrome
+        (cond
+          ((table-column-box-p box) (paint-column-background cr box))
+          ((not (hide-empty-cell-p box))
             (paint-box-shadow cr box)
             (let ((bg (background-style box)))
               ;; An anonymous line stretches to the available width and

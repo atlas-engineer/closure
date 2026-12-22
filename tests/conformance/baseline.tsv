@@ -114,7 +114,7 @@ html/canvas/default-size	PASS
 html/table	PASS
 html/caption	PASS
 html/col	PASS
-html/colgroup	FAIL
+html/colgroup	PASS
 html/tbody	PASS
 html/tr	FAIL
 html/thead	PASS

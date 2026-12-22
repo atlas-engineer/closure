@@ -7715,6 +7715,33 @@ mono two</pre>")
       (check "a tfoot bgcolor paints behind its cells" (blue-p c))
       (check "a cell background covers the row group" (green-p own)))))
 
+(defun test-colgroup-background ()
+  (let* ((out "/tmp/closure-engine-colgroup-bg.png")
+         (root (closure.engine:render-html
+                "<table><colgroup bgcolor='red'><col><col bgcolor='blue'></colgroup>
+                   <tr><td id='wide' colspan='2'></td><td></td></tr>
+                   <tr><td id='first'></td><td id='second'></td><td id='last'></td></tr>
+                 </table>"
+                :width 120 :height 60 :output out
+                :stylesheet "body{margin:0} table{border-spacing:6px}
+                             td{width:24px;height:16px;padding:0}"))
+         (wide (closure.engine:find-box root "wide"))
+         (first (closure.engine:find-box root "first"))
+         (second (closure.engine:find-box root "second"))
+         (last (closure.engine:find-box root "last")))
+    (flet ((sample (column row &optional (dx 4))
+             (multiple-value-list
+              (png-rgb out (round (+ (closure.engine:box-x column) dx))
+                           (round (+ (closure.engine:box-y row) 4))))))
+      (check "a spanning cell uses the background of its starting column"
+             (equal (sample second wide) '(255 0 0)))
+      (check "a child column paints above its group"
+             (and (equal (sample first first) '(255 0 0))
+                  (equal (sample second second) '(0 0 255))))
+      (check "the group leaves border spacing and later columns clear"
+             (and (equal (sample second second -3) '(255 255 255))
+                  (equal (sample last last) '(255 255 255)))))))
+
 (defun test-col-background ()
   (let* ((png (fixture-url "square.png"))
          (out "/tmp/closure-engine-col-bgimg.png")
@@ -9538,6 +9565,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-rowspan-zero)
   (test-marquee-spacing)
   (test-row-group-background)
+  (test-colgroup-background)
   (test-col-background)
   (test-col-bgcolor)
   (test-row-group-valign)

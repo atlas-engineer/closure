@@ -658,7 +658,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/audio/controls`: Exclude audio fallback content from layout
 - `html/video`: Suppress video fallback content during layout
 - `html/canvas`: Suppress canvas fallback content during layout
+- `html/colgroup`: Paint column group backgrounds per originating cell beneath child columns
 
 ## Next
 
-1. `html/colgroup`
+1. `html/tr`
