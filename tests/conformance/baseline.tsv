@@ -128,7 +128,7 @@ html/input/text	PASS
 html/input/search	PASS
 html/input/tel	PASS
 html/input/url	PASS
-html/input/email	FAIL
+html/input/email	PASS
 html/input/submit	PASS
 html/input/reset	PASS
 html/input/radio-group	FAIL

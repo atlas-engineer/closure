@@ -98,12 +98,15 @@
       ((string= tag "input")
        (let ((type (string-downcase (or (dom-attr el "type") "text"))))
          (cond
-           ((member type '("search" "tel" "url") :test #'string=)
+           ((member type '("search" "tel" "url" "email") :test #'string=)
             (let ((value (remove-if (lambda (c) (member c '(#\return #\newline)))
                                     (or (dom-attr el "value") ""))))
-              (if (string= type "url")
-                  (string-trim '(#\space #\tab #\page) value)
-                  value)))
+              (cond
+                ((and (string= type "email") (dom-attr el "multiple"))
+                 (format nil "~{~a~^,~}"
+                         (mapcar #'trim-ws (uiop:split-string value :separator '(#\,)))))
+                ((member type '("url" "email") :test #'string=) (trim-ws value))
+                (t value))))
            ((member type '("checkbox" "radio") :test #'string=)
             (if (dom-attr el "checked") "on" ""))
            ((member type '("submit" "button" "reset") :test #'string=)

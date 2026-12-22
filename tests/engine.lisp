@@ -1373,6 +1373,19 @@
            (and (closure.engine::placeholder-shown-p el)
                 (equal "Address" (closure.engine::control-label el))))))
 
+(defun test-email-input-value ()
+  (let* ((root (closure.engine:layout-html
+                "<input id=one type=EmAiL value='&#9;a&#13;&#10;@b.co , c@d.co '>
+                 <input id=many type=email multiple>"
+                :width 500 :height 80))
+         (one (closure.engine::box-element (closure.engine:find-box root "one")))
+         (many (closure.engine::box-element (closure.engine:find-box root "many"))))
+    (check "single email strips newlines and outer whitespace but keeps spaces around commas"
+           (equal "a@b.co , c@d.co" (closure.engine::form-control-value one)))
+    (closure.engine::set-form-control-value many (format nil "a@b.co~C, ~C, c@d.co , " #\tab #\page))
+    (check "multiple email trims each entry without dropping empty or trailing entries"
+           (equal "a@b.co,,c@d.co," (closure.engine::control-label many)))))
+
 (defun test-inline-image-baseline ()
   (let ((png "/tmp/closure-inline-img.png"))
     (write-solid-png png 8 8 0.8d0 0.1d0 0.1d0)
@@ -9354,6 +9367,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-search-input-value)
   (test-tel-input-value)
   (test-url-input-value)
+  (test-email-input-value)
   (test-external-css)
   (test-link-rel-whitespace)
   (test-link-media)
