@@ -5196,6 +5196,23 @@ b</div>"
       (multiple-value-bind (r g b) (png-rgb path 90 20)
         (check "a frame stays empty beside the border"
                (and (> r 240) (> g 240) (> b 240)))))
+    (let ((path "/tmp/closure-engine-frameset-hidden.png")
+          (shown "/tmp/closure-engine-frameset-visible.png")
+          (doc "/tmp/closure-engine-frameset-red.html"))
+      (with-open-file (s doc :direction :output :if-exists :supersede :if-does-not-exist :create)
+        (write-string "<div style='width:40px;height:20px;background:red'></div>" s))
+      (closure.engine:render-html
+       (format nil "<frameset cols='100%' style='visibility:hidden'><frame src='file://~A'></frame></frameset>" doc)
+       :width 80 :height 40 :output path)
+      (closure.engine:render-html
+       (format nil "<frameset cols='100%'><frame src='file://~A'></frame></frameset>" doc)
+       :width 80 :height 40 :output shown)
+      (multiple-value-bind (r g b) (png-rgb path 8 8)
+        (check "a hidden frameset paints nothing"
+               (and (> r 240) (> g 240) (> b 240))))
+      (multiple-value-bind (r g b) (png-rgb shown 8 8)
+        (check "a visible frameset still paints its frame"
+               (and (> r 180) (< g 40) (< b 40)))))
     (check "a nested frameset fills its cell, and border 0 has no gap"
            (and na r1 r2
                 (~ (closure.engine:box-width na) 100d0)

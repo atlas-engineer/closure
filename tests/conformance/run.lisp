@@ -37,9 +37,48 @@
       (cairo-destroy cr)
       (cairo-surface-destroy surface))))
 
-(defun compare-paint (html reference css w h match)
+(defun paintable-reference-p (html)
+  "True when REFERENCE can paint something besides a blank page.
+A doctype, title, link, meta, and comments alone are an intentionally blank
+reference. A style element or attribute can paint, even with no other content."
+  (let ((text (string-downcase (or html ""))))
+    (labels ((drop (start end)
+               (let ((from (search start text)))
+                 (when from
+                   (let ((to (search end text :start2 (+ from (length start)))))
+                     (setf text (concatenate 'string
+                                             (subseq text 0 from)
+                                             (if to (subseq text (+ to (length end))) "")))
+                     t)))))
+      (loop while (drop "<!--" "-->"))
+      (loop while (drop "<title" "</title>"))
+      (loop while (drop "<style" "</style>") do (return-from paintable-reference-p t))
+      (when (search "style=" text)
+        (return-from paintable-reference-p t))
+      (loop for tag in '("<link" "<meta")
+            do (loop for at = (search tag text)
+                     while at
+                     do (let ((to (position #\> text :start at)))
+                          (setf text (if to
+                                         (concatenate 'string (subseq text 0 at) (subseq text (1+ to)))
+                                         (subseq text 0 at))))))
+      (setf text (remove-if (lambda (ch) (member ch '(#\Space #\Tab #\Newline #\Return))) text))
+      (dolist (tag '("<!doctypehtml>" "<html>" "</html>" "<head>" "</head>" "<body>" "</body>"))
+        (setf text (with-output-to-string (out)
+                     (loop with n = (length tag)
+                           with i = 0
+                           for at = (search tag text :start2 i)
+                           while at
+                           do (write-string text out :start i :end at)
+                              (setf i (+ at n))
+                           finally (write-string text out :start i)))))
+      (plusp (length text)))))
+
+(defun compare-paint (html reference css w h match &optional allow-blank)
   ;; Cairo ARGB32 rows are 4*w bytes. Do not count two blank renderings
   ;; as evidence, or a failed render as a successful mismatch.
+  ;; An intentionally blank reference is the exception: a hidden frameset
+  ;; matches an empty page only when both paints are blank.
   (ensure-cairo)
   (let ((*viewport-width* (float w 1d0)) (*viewport-height* (float h 1d0)))
     (call-with-pixels
@@ -51,8 +90,9 @@
           (let ((same (zerop (cffi:foreign-funcall
                               "memcmp" :pointer a :pointer b :size (* 4 w h) :int))))
             (if match
-                (and same (loop for i below (* w h)
-                                thereis (/= #xffffffff (cffi:mem-aref a :uint32 i))))
+                (and same (or allow-blank
+                              (loop for i below (* w h)
+                                    thereis (/= #xffffffff (cffi:mem-aref a :uint32 i)))))
                 (not same)))))))))
 
 (defun same-paint (html reference &optional (css ""))
@@ -108,7 +148,9 @@
                    (error "Missing WPT input for ~A" id))
                  (deftest id
                    (let ((*script-evaluator* (constantly nil)) (*navigation-enabled* nil))
-                     (compare-paint (source a) (source b) "" 800 600 (equal kind "match"))))))
+                     (compare-paint (source a) (source b) "" 800 600 (equal kind "match")
+                                    (and (equal kind "match")
+                                         (not (paintable-reference-p (source b)))))))))
               (t (error "Unknown WPT case ~A ~A" id origin)))))))))
 
 (defun run-case (id thunk)
