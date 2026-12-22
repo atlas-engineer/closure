@@ -639,7 +639,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/details/first-summary`: Render only the first direct summary in closed details elements
 - `html/summary/only-first-has-marker`: Show disclosure markers only on the first direct summary of each details element
 - `html/details/exclusive-group`: Keep only the first open details element in each named group
+- `html/link/rel-token`: Match stylesheet as a complete case-insensitive link rel token
 
 ## Next
 
-1. `html/link/rel-token`
+1. `html/link/media`

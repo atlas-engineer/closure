@@ -2,7 +2,7 @@ html/details/first-summary	PASS
 html/summary/marker	PASS
 html/summary/only-first-has-marker	PASS
 html/details/exclusive-group	PASS
-html/link/rel-token	FAIL
+html/link/rel-token	PASS
 html/link/media	FAIL
 html/link/disabled	FAIL
 html/style/media	FAIL
