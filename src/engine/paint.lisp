@@ -629,7 +629,8 @@ and gaps between known stops are split evenly."
 
 (defun wrap-field-lines (text st max-w)
   "Lines of a textarea. pre keeps each newline intact. pre-wrap also breaks
-on spaces so a line fits MAX-W."
+on spaces so a line fits MAX-W.
+Returns the lines and, for each line, the paragraph it came from."
   (let* ((size (computed-font-size st))
          (family (computed-font-family st))
          (weight (computed-font-weight st))
@@ -637,24 +638,31 @@ on spaces so a line fits MAX-W."
          (hard (member (computed-white-space st) '(:pre :nowrap)))
          (paras (split-lines text)))
     (if hard
-        paras
-        (loop for para in paras
-              append (let ((words (uiop:split-string para :separator '(#\space)))
-                           (lines nil)
-                           (cur nil))
-                       (flet ((commit ()
-                                (push (format nil "~{~A~^ ~}" (nreverse cur)) lines)
-                                (setf cur nil)))
-                         (dolist (word words)
-                           (let* ((trial (if cur
-                                             (format nil "~{~A~^ ~} ~A" (reverse cur) word)
-                                             word))
-                                  (adv (text-advance trial size family weight fstyle)))
-                             (if (or (null cur) (<= adv (max 1d0 max-w)))
-                                 (push word cur)
-                                 (progn (commit) (push word cur)))))
-                         (when cur (commit)))
-                       (or (nreverse lines) '("")))))))
+        (values paras paras)
+        (let ((lines nil)
+              (owners nil))
+          (dolist (para paras)
+            (let ((wrapped
+                    (let ((words (uiop:split-string para :separator '(#\space)))
+                          (part nil)
+                          (cur nil))
+                      (flet ((commit ()
+                               (push (format nil "~{~A~^ ~}" (nreverse cur)) part)
+                               (setf cur nil)))
+                        (dolist (word words)
+                          (let* ((trial (if cur
+                                            (format nil "~{~A~^ ~} ~A" (reverse cur) word)
+                                            word))
+                                 (adv (text-advance trial size family weight fstyle)))
+                            (if (or (null cur) (<= adv (max 1d0 max-w)))
+                                (push word cur)
+                                (progn (commit) (push word cur)))))
+                        (when cur (commit)))
+                      (or (nreverse part) '("")))))
+              (dolist (line wrapped)
+                (push line lines)
+                (push para owners))))
+          (values (nreverse lines) (nreverse owners))))))
 
 (defun paint-control (cr box)
   "Draw the value of an input, select, or textarea. Buttons paint their own text."
@@ -682,14 +690,19 @@ on spaces so a line fits MAX-W."
                                           (computed-font-family st)
                                           (computed-font-weight st)
                                           (computed-font-style st)))
-                     (lines (wrap-field-lines label st cw)))
+                     (lines nil)
+                     (paras nil))
+                (multiple-value-setq (lines paras) (wrap-field-lines label st cw))
                 (cairo-save cr)
                 (cairo-rectangle cr x0 y0 cw ch)
                 (cairo-clip cr)
                 (loop for line in lines
+                      for para in paras
                       for i from 0
+                      for shown = (bidi-visual-text
+                                   line (field-paragraph-level st para))
                       do (cairo-move-to cr x0 (+ y0 ascent (* (float i 1d0) lh)))
-                         (cairo-show-text cr line))
+                         (cairo-show-text cr shown))
                 (cairo-restore cr))
               (progn
                 (cairo-move-to cr (+ (box-x box) bl pl)

@@ -9898,6 +9898,43 @@ mono two</pre>")
                   (evenp (piece-level later-neutral "...!"))
                   (every (lambda (piece) (oddp (third piece))) later-rtl))))))
 
+(defun test-dir-auto-textarea-paragraph ()
+  (let* ((html "<textarea id='auto' dir='auto' wrap='off' rows='3' style='text-align:left;font:18px monospace;width:180px;height:70px'>abc
+&#x05D0;&#x05D1;&#x05D2;!</textarea>
+                <textarea id='rtl' dir='rtl' wrap='off' rows='3' style='text-align:left;font:18px monospace;width:180px;height:70px'>abc
+&#x05D0;&#x05D1;&#x05D2;!</textarea>
+                <textarea id='ltr' dir='ltr' wrap='off' rows='3' style='text-align:left;font:18px monospace;width:180px;height:70px'>abc
+&#x05D0;&#x05D1;&#x05D2;!</textarea>")
+         (path "/tmp/closure-engine-dir-auto-textarea.png")
+         (root (closure.engine:render-html html :width 220 :height 260
+                                          :stylesheet "body{margin:0;background:#fff} textarea{display:block}"
+                                          :output path))
+         (auto (closure.engine:find-box root "auto"))
+         (rtl (closure.engine:find-box root "rtl"))
+         (ltr (closure.engine:find-box root "ltr")))
+    (labels ((ink-bits (box)
+               (when box
+                 (loop for y from (round (+ (closure.engine:box-y box) 3d0))
+                         below (round (+ (closure.engine:box-y box)
+                                         (closure.engine:box-height box) -3d0))
+                       append (loop for x from (round (+ (closure.engine:box-x box) 3d0))
+                                      below (round (+ (closure.engine:box-x box)
+                                                      (closure.engine:box-width box) -3d0))
+                                    collect (multiple-value-bind (r g b)
+                                                (png-rgb path x y)
+                                              (< (+ r g b) 400)))))))
+      (check "dir=auto textarea boxes" (and auto rtl ltr))
+      (check "a latin-first dir=auto textarea stays ltr plaintext"
+             (and auto
+                  (eq (closure.engine::computed-direction (closure.engine::box-style auto))
+                      :ltr)
+                  (eq (closure.engine::computed-unicode-bidi (closure.engine::box-style auto))
+                      :plaintext)))
+      (check "a later rtl paragraph in that textarea paints like dir=rtl"
+             (equal (ink-bits auto) (ink-bits rtl)))
+      (check "the same later paragraph is not painted as ltr"
+             (not (equal (ink-bits auto) (ink-bits ltr)))))))
+
 (defun test-hidden-attr ()
   (let* ((html "<p id='a' hidden>secret</p><p id='b'>shown</p><span id='d' hidden>xxxx</span><span id='e'>y</span><p id='c' hidden style='display:block'>forced</p><p id='u' hidden='until-found'>later</p>")
          (root (closure.engine:layout-html html :width 200
@@ -10729,6 +10766,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-dir-auto-neutral)
   (test-dir-auto-isolate)
   (test-dir-auto-pre-paragraph)
+  (test-dir-auto-textarea-paragraph)
   (test-hidden-attr)
   (test-hidden-until-found)
   (test-reversed-list)

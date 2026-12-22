@@ -1978,6 +1978,36 @@ Each pair shares a column, with the superscript above the subscript."
                          0))))
     (mapcar (lambda (para) (gethash para levels 0)) paras)))
 
+(defun bidi-visual-text (text paragraph)
+  "TEXT in left-to-right visual order at PARAGRAPH level, with RTL mirroring."
+  (let ((text (or text "")))
+    (if (zerop (length text))
+        text
+        (let ((classes (loop for ch across text collect (bidi-class-keyword ch))))
+          (multiple-value-bind (levels removed)
+              (bidi-resolve-classes classes (or paragraph 0))
+            (coerce
+             (loop for i in (bidi-visual-indices levels removed)
+                   for ch = (char text i)
+                   unless (bidi-control-p ch)
+                     collect (if (oddp (or (aref levels i) 0))
+                                 (or (sb-unicode:bidi-mirroring-glyph ch) ch)
+                                 ch))
+             'string))))))
+
+(defun field-paragraph-level (style paragraph)
+  "Base bidi level of one textarea paragraph. Plaintext uses the first strong
+character of PARAGRAPH, or LTR when none is found."
+  (cond
+    ((null style) 0)
+    ((eq (computed-unicode-bidi style) :plaintext)
+     (or (and paragraph
+              (loop for ch across paragraph
+                    thereis (bidi-strong-level ch)))
+         0))
+    ((eq (computed-direction style) :rtl) 1)
+    (t 0)))
+
 (defun bidi-piece-box (box text level)
   (let* ((st (box-style box))
          (shown (or text ""))
