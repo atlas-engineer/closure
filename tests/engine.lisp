@@ -1925,6 +1925,18 @@
            (and details (null (closure.engine:find-box root "later"))
                 (zerop (closure.engine:box-height details))))))
 
+(defun test-details-direct-summary-marker ()
+  (let* ((root (closure.engine:layout-html
+                "<details open><div><summary id='nested'>Nested</summary></div>
+                   <summary id='direct'>Direct</summary></details>"
+                :width 400 :height 200))
+         (nested (closure.engine:find-box root "nested"))
+         (direct (closure.engine:find-box root "direct")))
+    (check "a nested summary neither gets nor displaces the first direct summary's marker"
+           (and nested direct
+                (null (closure.engine::box-marker nested))
+                (eq (closure.engine::box-marker direct) :disclosure-open)))))
+
 (defun test-image-one-axis ()
   (let* ((png "/tmp/closure-one-axis.png")
          (html (format nil "<img id='badw' src='/tmp/closure-does-not-exist.png' width='40' alt='Hello'>
@@ -9212,6 +9224,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-popover)
   (test-details-no-summary)
   (test-details-hidden-first-summary)
+  (test-details-direct-summary-marker)
   (test-image-one-axis)
   (test-image-alt)
   (test-image-alt-clip)

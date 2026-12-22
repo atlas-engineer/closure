@@ -637,7 +637,8 @@ from the Lisp engine without calling Node or another browser engine.
 - mpadded width sets the advance. lspace shifts the contents right and voffset shifts them up. A leading plus is ignored.
 - An annotation is hidden. A math action shows its first child and hides the rest.
 - `html/details/first-summary`: Render only the first direct summary in closed details elements
+- `html/summary/only-first-has-marker`: Show disclosure markers only on the first direct summary of each details element
 
 ## Next
 
-1. `html/summary/only-first-has-marker`
+1. `html/details/exclusive-group`

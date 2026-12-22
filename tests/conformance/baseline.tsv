@@ -1,6 +1,6 @@
 html/details/first-summary	PASS
 html/summary/marker	PASS
-html/summary/only-first-has-marker	FAIL
+html/summary/only-first-has-marker	PASS
 html/details/exclusive-group	FAIL
 html/link/rel-token	FAIL
 html/link/media	FAIL
