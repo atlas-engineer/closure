@@ -11232,6 +11232,47 @@ mono two</pre>")
         (check "the colored rule is painted red"
                (and (> r 180) (< g 40) (< b 40)))))))
 
+(defun test-hr-color-fallback ()
+  (let* ((html "<hr id='e' color=''><hr id='t' color='TRANSPARENT'><hr id='g' color=' Green '>")
+         (path "/tmp/closure-engine-hr-color-fallback.png")
+         (root (closure.engine:render-html html :width 200 :height 80
+                                          :stylesheet "body{margin:0}"
+                                          :output path))
+         (empty (closure.engine:find-box root "e"))
+         (transparent (closure.engine:find-box root "t"))
+         (green (closure.engine:find-box root "g"))
+         (es (and empty (closure.engine::box-style empty)))
+         (ts (and transparent (closure.engine::box-style transparent)))
+         (gs (and green (closure.engine::box-style green))))
+    (check "fallback rules" (and empty transparent green es ts gs))
+    (check "an empty hr color is a solid gray rule"
+           (and es
+                (eq (closure.engine::computed-bts es) :solid)
+                (< (abs (- (first (closure.engine::computed-btc es)) (/ 128d0 255d0))) 0.02d0)))
+    (check "hr color transparent stays the gray fallback"
+           (and ts
+                (eq (closure.engine::computed-bts ts) :solid)
+                (< (abs (- (first (closure.engine::computed-btc ts)) (/ 128d0 255d0))) 0.02d0)
+                (> (or (fourth (closure.engine::computed-btc ts)) 1d0) 0.9d0)))
+    (check "a padded legacy color name still paints the rule"
+           (and gs
+                (eq (closure.engine::computed-bts gs) :solid)
+                (< (first (closure.engine::computed-btc gs)) 0.1d0)
+                (> (second (closure.engine::computed-btc gs)) 0.4d0)))
+    (let ((x 100)
+          (ey (round (closure.engine:box-y empty)))
+          (ty (round (closure.engine:box-y transparent)))
+          (gy (round (closure.engine:box-y green))))
+      (multiple-value-bind (r g b) (png-rgb path x ey)
+        (check "the empty color rule is painted gray"
+               (and (< (abs (- r 128)) 20) (< (abs (- g 128)) 20) (< (abs (- b 128)) 20))))
+      (multiple-value-bind (r g b) (png-rgb path x ty)
+        (check "the transparent color rule is painted gray"
+               (and (< (abs (- r 128)) 20) (< (abs (- g 128)) 20) (< (abs (- b 128)) 20))))
+      (multiple-value-bind (r g b) (png-rgb path x gy)
+        (check "the padded green rule is painted green"
+               (and (< r 40) (> g 80) (< g 180) (< b 40)))))))
+
 (defun test-image-border ()
   (let* ((png (fixture-url "square.png"))
          (html (format nil "<img id='a' border='2' width='20' height='20' src='~A'><img id='b' border='0' width='20' height='20' src='~A'><img id='c' border='4' style='border:1px solid #0a0' width='20' height='20' src='~A'>"
@@ -12365,6 +12406,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-hidden-until-found-named-background)
   (test-reversed-list)
   (test-hr-color)
+  (test-hr-color-fallback)
   (test-image-border)
   (test-hspace)
   (test-br-clear)

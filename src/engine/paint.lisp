@@ -1938,12 +1938,21 @@ but paint a 1px gray rounded edge around the background."
               (cairo-fill cr))
             t))))))
 
+(defun collapsed-inset-gray-rule-p (box st)
+  "A border-only inset gray box is the same rule as a default hr."
+  (multiple-value-bind (bt br bb bl) (border4 st)
+    (declare (ignore br bl))
+    (and (eq (computed-bbs st) :inset)
+         (> (+ bt bb) 0d0)
+         (<= (box-h box) (+ bt bb 0.51d0)))))
+
 (defun paint-default-hr (cr box)
   "Chromium paints the default inset rule as gray 154 over gray 238."
   (let ((st (box-style box)))
-    (when (and st (string= (or (box-tag box) "") "hr")
-               (eq (computed-bts st) :inset)
-               (> (box-w box) 0d0) (> (box-h box) 0d0))
+    (when (and st (eq (computed-bts st) :inset)
+               (> (box-w box) 0d0) (> (box-h box) 0d0)
+               (or (string= (or (box-tag box) "") "hr")
+                   (collapsed-inset-gray-rule-p box st)))
       (let ((c (color-or (computed-btc st) st)))
         (when (and c
                    (< (abs (- (or (first c) 0d0) (/ 128d0 255d0))) 0.02d0)

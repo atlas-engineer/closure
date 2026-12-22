@@ -365,6 +365,73 @@
            (t (values nil tokens))))
         (t (values nil tokens))))))
 
+(defun legacy-hex-char-p (ch)
+  (and (digit-char-p ch 16) t))
+
+(defun legacy-color-from-hex (input)
+  "Turn a failed named-color INPUT into a simple color with the legacy hex rules."
+  (let ((chars nil))
+    (loop for ch across input
+          do (if (> (char-code ch) #xffff)
+                 (setf chars (list* #\0 #\0 chars))
+                 (push ch chars)))
+    (setf chars (nreverse chars))
+    (when (> (length chars) 128)
+      (setf chars (subseq chars 0 128)))
+    (when (and chars (char= (car chars) #\#))
+      (pop chars))
+    (setf chars (mapcar (lambda (ch) (if (legacy-hex-char-p ch) ch #\0)) chars))
+    (loop while (or (null chars) (not (zerop (mod (length chars) 3))))
+          do (setf chars (append chars (list #\0))))
+    (let* ((len (/ (length chars) 3))
+           (red (subseq chars 0 len))
+           (green (subseq chars len (* 2 len)))
+           (blue (subseq chars (* 2 len))))
+      (when (> len 8)
+        (let ((drop (- len 8)))
+          (setf red (nthcdr drop red)
+                green (nthcdr drop green)
+                blue (nthcdr drop blue)
+                len 8)))
+      (loop while (and (> len 2)
+                       (char= (car red) #\0)
+                       (char= (car green) #\0)
+                       (char= (car blue) #\0))
+            do (pop red) (pop green) (pop blue) (decf len))
+      (when (> len 2)
+        (setf red (subseq red 0 2)
+              green (subseq green 0 2)
+              blue (subseq blue 0 2)))
+      (flet ((hex (part)
+               (parse-integer (coerce part 'string) :radix 16)))
+        (color-bytes (hex red) (hex green) (hex blue))))))
+
+(defun parse-legacy-color (input)
+  "Parse INPUT with the HTML rules for a legacy color value.
+Return a color list, or NIL when the value is rejected."
+  (when (and (stringp input) (plusp (length input)))
+    (let* ((trimmed (string-trim '(#\Space #\Tab #\Newline #\Return #\Page) input))
+           (named (gethash (string-downcase trimmed) *named-colors*)))
+      (unless (string-equal trimmed "transparent")
+        (cond
+          ((and named (car named))
+           (apply #'color-bytes named))
+          ((and (= (length trimmed) 4)
+                (char= (char trimmed 0) #\#)
+                (legacy-hex-char-p (char trimmed 1))
+                (legacy-hex-char-p (char trimmed 2))
+                (legacy-hex-char-p (char trimmed 3)))
+           (color-bytes (* 17 (digit-char-p (char trimmed 1) 16))
+                        (* 17 (digit-char-p (char trimmed 2) 16))
+                        (* 17 (digit-char-p (char trimmed 3) 16))))
+          (t (legacy-color-from-hex trimmed)))))))
+
+(defun legacy-color-css (color)
+  (format nil "rgb(~D, ~D, ~D)"
+          (round (* 255d0 (or (first color) 0d0)))
+          (round (* 255d0 (or (second color) 0d0)))
+          (round (* 255d0 (or (third color) 0d0)))))
+
 (defun parse-calc (tokens)
   "TOKENS are inside calc(...). Return a calc expression."
   (labels ((peek () (car tokens))
@@ -2865,22 +2932,36 @@ with no failing candidate. Barred controls and ordinary elements match neither."
                                       :origin :author :order 0)))
             (dolist (pair (expand-declaration :height (css-decl-raw decl)))
               (push (list (car pair) (cdr pair) decl '(0 0 0 0)) found)))))
-      (let ((color (string-trim '(#\space #\newline #\tab #\return)
-                                (or (dom-attr element "color") ""))))
-        (when (and (plusp (length color))
-                   (expand-declaration :background-color color))
-          (let ((decl (make-css-decl :property :background-color :raw color
-                                     :origin :author :order 0)))
-            (dolist (pair (expand-declaration :background-color color))
-              (push (list (car pair) (cdr pair) decl '(0 0 0 0)) found))
-            (dolist (prop '(:border-top-color :border-right-color
-                            :border-bottom-color :border-left-color))
-              (dolist (pair (expand-declaration prop color))
-                (push (list (car pair) (cdr pair) decl '(0 0 0 0)) found)))
-            (dolist (prop '(:border-top-style :border-right-style
-                            :border-bottom-style :border-left-style))
+      ;; hr[color] is a solid rule. A rejected legacy color keeps the gray fallback.
+      (let ((attr (dom-attr element "color")))
+        (when attr
+          (dolist (prop '(:border-top-style :border-right-style
+                          :border-bottom-style :border-left-style))
+            (let ((decl (make-css-decl :property prop :raw "solid"
+                                       :origin :author :order 0)))
               (dolist (pair (expand-declaration prop "solid"))
-                (push (list (car pair) (cdr pair) decl '(0 0 0 0)) found)))))))
+                (push (list (car pair) (cdr pair) decl '(0 0 0 0)) found))))
+          (let ((parsed (parse-legacy-color attr)))
+            (when parsed
+              (let* ((color (legacy-color-css parsed))
+                     (decl (make-css-decl :property :color :raw color
+                                          :origin :author :order 0)))
+                (dolist (pair (expand-declaration :color color))
+                  (push (list (car pair) (cdr pair) decl '(0 0 0 0)) found))
+                (dolist (pair (expand-declaration :background-color color))
+                  (push (list (car pair) (cdr pair)
+                              (make-css-decl :property :background-color :raw color
+                                             :origin :author :order 0)
+                              '(0 0 0 0))
+                        found))
+                (dolist (prop '(:border-top-color :border-right-color
+                                :border-bottom-color :border-left-color))
+                  (dolist (pair (expand-declaration prop color))
+                    (push (list (car pair) (cdr pair)
+                                (make-css-decl :property prop :raw color
+                                               :origin :author :order 0)
+                                '(0 0 0 0))
+                          found)))))))))
     ;; textarea wrap=off is pre. soft and hard wrap. An author white-space wins.
     (when (and (not pseudo) (string-equal (dom-element-tag element) "textarea"))
       (let* ((wrap (string-downcase (string-trim '(#\space #\newline #\tab #\return)
