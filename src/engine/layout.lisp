@@ -1407,29 +1407,39 @@ the HTML align attribute."
                         (multiple-value-bind (pt pr pb pl) (pad4 style avail-w)
                           (declare (ignore pt pb))
                           (setf (box-w box) (+ adv bl br pl pr))))))
-                  (when (and (string= (dom-element-tag el) "select")
-                             (eq (computed-width style) :auto))
+                  (when (string= (dom-element-tag el) "select")
                     (let* ((rows (select-list-rows el))
                            (adv (select-choice-width el style :indent-groups (and rows t)))
-                           (lh (font-height (computed-font-size style)
-                                            (computed-font-family style)
-                                            (computed-font-weight style)
-                                            (computed-font-style style))))
+                           (font-h (font-height (computed-font-size style)
+                                                (computed-font-family style)
+                                                (computed-font-weight style)
+                                                (computed-font-style style)))
+                           (auto-w (eq (computed-width style) :auto))
+                           (auto-h (null (definite-length (computed-height style) avail-h))))
                       (multiple-value-bind (bt br bb bl) (border4 style)
                         (multiple-value-bind (pt pr pb pl) (pad4 style avail-w)
-                          (if rows
-                              ;; A list has no arrow. Each row is 17px at the
-                              ;; default control font, the row Chromium uses.
-                              (let ((row (max 17d0 lh)))
-                                (setf (computed-background style)
-                                      (color-bytes 255 255 255)
-                                      (box-w box) (+ adv bl br pl pr 4d0)
-                                      (box-h box) (+ (* row (float rows 1d0))
-                                                     bt bb pt pb)))
-                              ;; The dropdown arrow sits past the label, and the control
-                              ;; is a couple of pixels taller than the font.
-                              (setf (box-w box) (+ adv bl br pl pr 17.5d0)
-                                    (box-h box) (+ lh 2d0 bt bb pt pb)))))))
+                          (cond
+                            (rows
+                             (when auto-w
+                               (setf (computed-background style)
+                                     (color-bytes 255 255 255)
+                                     (box-w box) (+ adv bl br pl pr 4d0)))
+                             (when auto-h
+                               ;; A list has no arrow. Each row is 17px at the
+                               ;; default control font, the row Chromium uses.
+                               (let ((row (max 17d0 font-h)))
+                                 (setf (box-h box) (+ (* row (float rows 1d0))
+                                                      bt bb pt pb)))))
+                            (t
+                             (when auto-w
+                               ;; The dropdown arrow sits past the label.
+                               (setf (box-w box) (+ adv bl br pl pr 17.5d0)))
+                             (when auto-h
+                               ;; The control is a couple of pixels taller than
+                               ;; the font, and grows with the used line-height.
+                               (setf (box-h box)
+                                     (+ (max (used-line-height style) (+ font-h 2d0))
+                                        bt bb pt pb)))))))))
                   (clamp-base-select-min-size box el style avail-w)
                   (when (member (dom-element-tag el) '("button" "input" "select") :test #'string=)
                     (let* ((fs (computed-font-size style))

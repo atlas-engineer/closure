@@ -742,7 +742,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/wpt/rendering/replaced-elements/attributes-for-embedded-content-and-images/input-image-inline-alt.html`: Flow missing image-button alt text with the inline display
 - `html/wpt/rendering/replaced-elements/attributes-for-embedded-content-and-images/number-placeholder-right-aligned.html`: Right-align number input placeholders with text-align
 - `html/wpt/rendering/replaced-elements/the-select-element/customizable-select/min-size-empty-001-ref.html`: Clamp empty base-select size to 24px by max(1lh, 24px)
+- `html/wpt/rendering/replaced-elements/the-select-element/select-1-block-size-001.html`: Size a closed select from line-height even when width is specified
 
 ## Next
 
-1. `html/wpt/rendering/replaced-elements/the-select-element/select-1-block-size-001.html`
+1. `html/wpt/rendering/replaced-elements/the-select-element/select-button-min-height-001.html`

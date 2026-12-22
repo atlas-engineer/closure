@@ -950,14 +950,36 @@ Returns the lines and, for each line, the paragraph it came from."
                                           (computed-font-family use)
                                           (computed-font-weight use)
                                           (computed-font-style use)))
-                       (x0 (+ (box-x box) bl pl (inline-align-offset use cw adv))))
-                  (cairo-move-to cr x0
-                                 (+ (box-y box) bt pt
-                                    (font-ascent (computed-font-size use)
-                                                 (computed-font-family use)
-                                                 (computed-font-weight use)
-                                                 (computed-font-style use))))
-                  (cairo-show-text cr label)))))))))
+                       (x0 (+ (box-x box) bl pl (inline-align-offset use cw adv)))
+                       (fg (if placeholder
+                               (if pst (computed-color pst) (color-bytes 117 117 117))
+                               (computed-color st)))
+                       (bg (computed-background st)))
+                  ;; Cairo text can tint a pixel just outside a clip. A label
+                  ;; the same color as the field background cannot change the
+                  ;; interior, and skipping it keeps that fringe off the page.
+                  (unless (and (string= (dom-element-tag el) "select")
+                               bg fg
+                               (= (or (fourth fg) 1d0) 1d0)
+                               (= (or (fourth bg) 1d0) 1d0)
+                               (equal (subseq fg 0 3) (subseq bg 0 3)))
+                    (cairo-save cr)
+                    (when (string= (dom-element-tag el) "select")
+                      (let ((cx (ffloor (box-x box)))
+                            (cy (ffloor (box-y box))))
+                        (cairo-new-path cr)
+                        (cairo-rectangle cr cx cy
+                                         (- (fceiling (+ (box-x box) (box-w box))) cx)
+                                         (- (fceiling (+ (box-y box) (box-h box))) cy)))
+                      (cairo-clip cr))
+                    (cairo-move-to cr x0
+                                   (+ (box-y box) bt pt
+                                      (font-ascent (computed-font-size use)
+                                                   (computed-font-family use)
+                                                   (computed-font-weight use)
+                                                   (computed-font-style use))))
+                    (cairo-show-text cr label)
+                    (cairo-restore cr))))))))))
 
 (defun paint-password (cr box)
   "One disc per character. Chromium's mask is 0.35em apart and sits above the baseline."

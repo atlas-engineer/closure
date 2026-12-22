@@ -5855,6 +5855,27 @@ two</xmp><p id='n' style='width:40px'><nobr id='nb'>nobr text</nobr></p>"
     (check "transparent select text leaves the control background"
            (not dark))))
 
+(defun test-select-line-height-block-size ()
+  (let* ((root (closure.engine:layout-html
+                "<select id='plain' style='width:80px;line-height:40px;border:0;padding:0'></select>
+                 <select id='padded' style='width:80px;line-height:40px;border:2px solid black;padding:3px 0'></select>
+                 <select id='fixed' style='width:80px;height:18px;line-height:40px;border:0;padding:0'></select>
+                 <select id='list' size='3' style='width:80px;line-height:40px;border:0;padding:0'><option>A</option><option>B</option><option>C</option></select>"
+                :width 320 :height 220
+                :stylesheet "body{margin:0}"))
+         (plain (closure.engine:find-box root "plain"))
+         (padded (closure.engine:find-box root "padded"))
+         (fixed (closure.engine:find-box root "fixed"))
+         (list (closure.engine:find-box root "list")))
+    (check "a specified-width dropdown uses its line-height as the block size"
+           (and plain (~ (closure.engine:box-height plain) 40d0)))
+    (check "padding and border add to a select line-height block size"
+           (and padded (~ (closure.engine:box-height padded) 50d0)))
+    (check "a specified select height wins over line-height"
+           (and fixed (~ (closure.engine:box-height fixed) 18d0)))
+    (check "a list select stays taller than one line-height row"
+           (and list (> (closure.engine:box-height list) 40d0)))))
+
 (defun test-select-last-selected ()
   (let* ((root (closure.engine:layout-html
                 "<select id='s'><option selected>Red</option>
@@ -12791,6 +12812,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-image-input)
   (test-select-list)
   (test-select-sizing-blank-option)
+  (test-select-line-height-block-size)
   (test-select-last-selected)
   (test-optgroup-disabled)
   (test-selectedcontent)
