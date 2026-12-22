@@ -98,6 +98,8 @@
   (grid-row nil)
   (grid-abs-column nil)
   (grid-abs-row nil)
+  (grid-areas nil)
+  (grid-area-name nil)
   (top :auto) (right :auto) (bottom :auto) (left :auto)
   (z-index :auto)
   (opacity 1d0)
@@ -154,7 +156,8 @@
  "justify-content" "align-items" "align-content" "align-self" "order" "gap"
  "justify-items" "justify-self" "writing-mode"
  "row-gap" "column-gap"
- "grid" "grid-template-columns" "grid-template-rows" "grid-auto-flow"
+ "grid" "grid-template" "grid-template-columns" "grid-template-rows"
+ "grid-template-areas" "grid-auto-flow"
  "grid-column" "grid-row" "grid-column-start" "grid-column-end"
  "grid-row-start" "grid-row-end" "grid-area"
  "top" "right" "bottom" "left" "inset"
@@ -526,8 +529,9 @@
             :flex-direction :flex-wrap :flex-grow :flex-shrink :flex-basis
             :justify-content :align-items :align-content :align-self :order
             :justify-items :justify-self :writing-mode :row-gap :column-gap
-            :grid-template-columns :grid-template-rows :grid-auto-flow
-            :grid-column :grid-row
+            :grid-template :grid-template-columns :grid-template-rows
+            :grid-template-areas :grid-auto-flow
+            :grid-column :grid-row :grid-area
             :top :right :bottom :left :transform :content :quotes :column-count
             :list-style-type :list-style-position :list-style-image
             :animation-name :animation-duration :animation-iteration-count))
@@ -541,6 +545,23 @@
             (cols (parse-track-list (nthcdr (1+ slash) tokens))))
         (append (when rows (list (cons :grid-template-rows (cons :rows rows))))
                 (when cols (list (cons :grid-template-columns (cons :cols cols)))))))))
+
+(defun grid-area-custom-ident (tokens)
+  "A single custom ident names a grid area. AUTO and SPAN stay placement keywords."
+  (when (and tokens (null (cdr tokens)) (eq (tok-kind (car tokens)) :ident))
+    (let ((name (tok-text (car tokens))))
+      (unless (member (string-downcase name) '("auto" "span") :test #'string=)
+        name))))
+
+(defun parse-grid-template-areas (tokens)
+  "Each string is one row of area names. NIL is 'none' or an invalid list."
+  (cond
+    ((and tokens (null (cdr tokens)) (eq (tok-kind (car tokens)) :ident)
+          (string-equal (tok-text (car tokens)) "none"))
+     nil)
+    ((and tokens (every (lambda (tk) (eq (tok-kind tk) :string)) tokens))
+     (mapcar (lambda (tk) (split-ws (tok-text tk))) tokens))
+    (t nil)))
 
 (defun expand-grid-area (tokens)
   "grid-area: row-start / column-start / row-end / column-end."
@@ -1019,15 +1040,22 @@
                                      :grid-abs-cols)
                                  (cddr pair)))
                          expanded))))
+            ((:grid-template)
+             ;; The rows / columns form sizes the in-flow grid. A fieldset
+             ;; uses the same template on its contents.
+             (expand-grid tokens))
             ((:grid-area)
-             (let ((expanded (expand-grid-area tokens)))
-               (when expanded
-                 (mapcar (lambda (pair)
-                           (cons (if (eq (car pair) :grid-row)
-                                     :grid-abs-row
-                                     :grid-abs-column)
-                                 (cddr pair)))
-                         expanded))))
+             (let ((name (grid-area-custom-ident tokens)))
+               (if name
+                   (list (cons :grid-area-name name))
+                   (let ((expanded (expand-grid-area tokens)))
+                     (when expanded
+                       (mapcar (lambda (pair)
+                                 (cons (if (eq (car pair) :grid-row)
+                                           :grid-abs-row
+                                           :grid-abs-column)
+                                       (cddr pair)))
+                               expanded))))))
             ((:flex)
              (expand-flex tokens))
             ((:font)
@@ -1440,6 +1468,8 @@
               (round (tok-number (car tokens))))))
       ((:grid-template-columns) (let ((tr (parse-track-list tokens))) (when tr (cons :cols tr))))
       ((:grid-template-rows) (let ((tr (parse-track-list tokens))) (when tr (cons :rows tr))))
+      ((:grid-template-areas) (parse-grid-template-areas tokens))
+      ((:grid-area-name) (and tokens (tok-text (car tokens))))
       ((:grid-auto-flow) (kw '("row" "column" "row dense" "column dense")))
       ((:grid-column) (cons :gcol (parse-grid-span tokens)))
       ((:grid-row) (cons :grow (parse-grid-span tokens)))
@@ -3170,6 +3200,8 @@ LI maps both sets plus none. Other values are ignored."
          (:grid-abs-rows (setf (computed-grid-abs-rows style) value))
          (:grid-abs-column (setf (computed-grid-abs-column style) value))
          (:grid-abs-row (setf (computed-grid-abs-row style) value))
+         (:grid-template-areas (setf (computed-grid-areas style) value))
+         (:grid-area-name (setf (computed-grid-area-name style) value))
          (:top (setf (computed-top style) (len value)))
          (:right (setf (computed-right style) (len value)))
          (:bottom (setf (computed-bottom style) (len value)))

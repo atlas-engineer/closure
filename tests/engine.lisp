@@ -7327,6 +7327,22 @@ two</xmp><p id='n' style='width:40px'><nobr id='nb'>nobr text</nobr></p>"
       (check "the legend stays green where the content does not cover it"
              (and (< r 20) (> g 100) (< g 160) (< b 20))))))
 
+(defun test-fieldset-grid-template ()
+  (let* ((root (closure.engine:layout-html
+                "<fieldset id='f' style='display:grid;width:100px;height:60px;margin:0;border:0;padding:0;grid-template:20px 40px / 40px 60px;grid-template-areas:\"a b\" \"c d\"'>
+                   <div id='x' style='grid-area:d'></div>
+                 </fieldset>"
+                :width 200 :height 120
+                :stylesheet "body{margin:0}"))
+         (field (closure.engine:find-box root "f"))
+         (item (closure.engine:find-box root "x")))
+    (check "a fieldset propagates its grid template to a named area"
+           (and field item
+                (~ (closure.engine:box-x item) (+ (closure.engine:box-x field) 40d0))
+                (~ (closure.engine:box-y item) (+ (closure.engine:box-y field) 20d0))
+                (~ (closure.engine:box-width item) 60d0)
+                (~ (closure.engine:box-height item) 40d0)))))
+
 (defun test-margin-unit ()
   (let* ((root (closure.engine:layout-html
                 "<h2 id='h'>Heading</h2>"
@@ -12168,6 +12184,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-fieldset-content-rtl)
   (test-fieldset-list-item)
   (test-fieldset-painting-order)
+  (test-fieldset-grid-template)
   (test-margin-unit)
   (test-smaller-headings)
   (test-br-and-center)

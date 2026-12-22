@@ -3834,6 +3834,40 @@ counts down from the length or from start, and li value resets the sequence."
       ((or end (and start reverse)) slack)
       (t 0d0))))
 
+(defun grid-named-area (areas name)
+  "Return the 0-based column, row, column span, and row span of NAME in AREAS."
+  (when (and areas name)
+    (let ((min-c nil) (min-r nil) (max-c nil) (max-r nil))
+      (loop for row in areas
+            for r from 0
+            do (loop for cell in row
+                     for c from 0
+                     when (string= cell name)
+                       do (setf min-c (if min-c (min min-c c) c)
+                                max-c (if max-c (max max-c c) c)
+                                min-r (if min-r (min min-r r) r)
+                                max-r (if max-r (max max-r r) r))))
+      (when min-c
+        (values min-c min-r (1+ (- max-c min-c)) (1+ (- max-r min-r)))))))
+
+(defun grid-stretch-align-p (align)
+  "Normal and stretch both fill a grid area when the item's size is auto."
+  (member align '(:stretch :normal :auto nil)))
+
+(defun grid-area-tracks (style axis &optional fieldset)
+  "Explicit tracks. A fieldset with only named areas gets one auto track per line."
+  (let ((explicit (if (eq axis :columns)
+                      (computed-grid-columns style)
+                      (computed-grid-rows style)))
+        (areas (and fieldset (computed-grid-areas style))))
+    (or explicit
+        (when areas
+          (make-list (if (eq axis :columns)
+                         (length (first areas))
+                         (length areas))
+                     :initial-element :auto))
+        (when (eq axis :columns) (list :auto)))))
+
 (defun grid-span-size (tracks span gap)
   (let* ((start (max 0 (1- (or (car span) 1))))
          (count (max 1 (or (cdr span) 1)))
@@ -4129,7 +4163,12 @@ counts down from the length or from start, and li value resets the sequence."
           (declare (ignore pr))
           (let* ((col-gap (computed-column-gap style))
                  (row-gap (computed-row-gap style))
-                 (cols (resolve-track-sizes (or (computed-grid-columns style) (list :auto)) cw col-gap))
+                 ;; A fieldset's grid template belongs to its contents. The
+                 ;; anonymous fieldset content box uses the same tracks and areas.
+                 (cols (resolve-track-sizes
+                        (grid-area-tracks style :columns
+                                          (string= (dom-element-tag el) "fieldset"))
+                        cw col-gap))
                  (items (remove-if #'out-of-flow-p
                                    (remove-if-not #'dom-element-p (flex-items el))))
                  (abs-items (remove-if-not #'out-of-flow-p
@@ -4139,12 +4178,21 @@ counts down from the length or from start, and li value resets the sequence."
                  (placements nil)
                  (nrow 0) (ncol (length cols)))
             (dolist (it items)
-              (let* ((gs (computed-grid-column (dom-element-style it)))
-                     (gr (computed-grid-row (dom-element-style it)))
+              (let* ((st (dom-element-style it))
+                     (gs (computed-grid-column st))
+                     (gr (computed-grid-row st))
                      (cspan (or (and gs (cdr gs)) 1))
                      (rspan (or (and gr (cdr gr)) 1))
                      (cs (and gs (car gs)))
                      (rs (and gr (car gr))))
+                (multiple-value-bind (ac ar acs ars)
+                    (grid-named-area (computed-grid-areas style)
+                                     (computed-grid-area-name st))
+                  (when ac
+                    (setf cs (1+ ac)
+                          rs (1+ ar)
+                          cspan acs
+                          rspan ars)))
                 (unless cs
                   (setf cs (1+ cursor-c)))
                 (unless rs
@@ -4175,7 +4223,10 @@ counts down from the length or from start, and li value resets the sequence."
               (setf measured (nreverse measured))
               (let* ((content-rows (make-list row-count :initial-element 0d0))
                      (resolved (resolve-track-sizes
-                                (or explicit-rows (make-list row-count :initial-element :auto))
+                                (or explicit-rows
+                                    (and (string= (dom-element-tag el) "fieldset")
+                                         (grid-area-tracks style :rows t))
+                                    (make-list row-count :initial-element :auto))
                                 (or (definite-length (computed-height style) avail-w) 0d0)
                                 row-gap)))
                 (dolist (m measured)
@@ -4210,9 +4261,21 @@ counts down from the length or from start, and li value resets the sequence."
                              (area-h (loop for i from r below (min (+ r (or rs 1)) row-count)
                                            sum (nth i resolved)))
                              (st (box-style child))
-                             (align (self-align-value st (computed-align-items style))))
-                        ;; Block-axis alignment keeps grid refs with descendant
-                        ;; margins matched. Inline justify stays at the start.
+                             (align (self-align-value st (computed-align-items style)))
+                             (justify (self-justify-value st style)))
+                        ;; A fieldset grid item with auto size fills its area.
+                        (when (and st
+                                   (string= (dom-element-tag el) "fieldset")
+                                   (grid-stretch-align-p justify)
+                                   (eq (computed-width st) :auto)
+                                   (< (box-w child) area-w))
+                          (setf (box-w child) area-w))
+                        (when (and st
+                                   (string= (dom-element-tag el) "fieldset")
+                                   (grid-stretch-align-p align)
+                                   (eq (computed-height st) :auto)
+                                   (< (box-h child) area-h))
+                          (setf (box-h child) area-h))
                         (place-box child
                                    (+ x ml bl pl (aref col-x (min c (1- (length cols)))))
                                    (+ y bt pt (if (< r row-count) (aref row-y r) 0d0)
