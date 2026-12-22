@@ -38,11 +38,12 @@
 (defun fieldset-border-top (box bt)
   "A fieldset's top border crosses the middle of its legend, not the box top.
 Returns the border y, the legend x, and the legend width. The legend width is
-the gap in that border."
+the gap in that border. A legend shorter than the border is centered on it,
+so the border stays at the fieldset's top edge."
   (when (> bt 0d0)
     (let ((legend (fieldset-legend box)))
       (when legend
-        (values (+ (box-y legend) (/ (max 0d0 (- (box-h legend) bt)) 2d0))
+        (values (+ (box-y legend) (/ (- (box-h legend) bt) 2d0))
                 (box-x legend)
                 (box-w legend))))))
 
@@ -208,8 +209,9 @@ The normal border is omitted while that image is drawn. Returns T when painted."
     (when (and st (box-element box) (> w 0d0) (> h 0d0))
       (multiple-value-bind (bt br bb bl) (border4 st)
         (let ((legend (fieldset-legend box)))
-        (flet ((side (bw color style x1 y1 ww hh)
-                 (when (and (> bw 0d0) (not (member style '(:none :hidden nil))))
+        (flet ((side (bw color style x1 y1 ww hh horizontal)
+                 (when (and (> bw 0d0) (> ww 0d0) (> hh 0d0)
+                            (not (member style '(:none :hidden nil))))
                    (set-color cr (color-or color st))
                    (cairo-set-line-width cr bw)
                    (cond
@@ -217,7 +219,7 @@ The normal border is omitted while that image is drawn. Returns T when painted."
                       (let ((line (/ bw 3d0)))
                         (cairo-set-dash cr (cffi:null-pointer) 0 0d0)
                         (cairo-set-line-width cr line)
-                        (if (>= ww hh)
+                        (if horizontal
                             (progn
                               (cairo-move-to cr x1 (+ y1 (/ line 2d0)))
                               (cairo-line-to cr (+ x1 ww) (+ y1 (/ line 2d0)))
@@ -249,7 +251,7 @@ The normal border is omitted while that image is drawn. Returns T when painted."
                           ;; Center the stroke on the cell edge so half of a
                           ;; shared border is drawn by each neighbor.
                           (progn
-                            (if (>= ww hh)
+                            (if horizontal
                                 (let ((yy (if (= y1 y) y1 (+ y1 hh))))
                                   (cairo-move-to cr x1 yy)
                                   (cairo-line-to cr (+ x1 ww) yy))
@@ -260,9 +262,11 @@ The normal border is omitted while that image is drawn. Returns T when painted."
                           (if (not (member style '(:dashed :dotted)))
                               ;; A centered stroke spills into the rows beside the
                               ;; border. Fill the whole pixels Chromium snaps to.
+                              ;; Horizontal pieces can be narrower than a thick
+                              ;; fieldset border, so orientation is explicit.
                               (let ((px (float (round x1) 1d0))
                                     (py (float (round y1) 1d0)))
-                                (if (>= ww hh)
+                                (if horizontal
                                     (fill-rect-outside-legend
                                      cr px py (max 1d0 ww) (max 1d0 bw) legend)
                                     (fill-rect-outside-legend
@@ -299,15 +303,15 @@ The normal border is omitted while that image is drawn. Returns T when painted."
                     (if legend-y
                         (let ((gap-l (max x (min (+ x w) legend-x)))
                               (gap-r (max x (min (+ x w) (+ legend-x legend-w)))))
-                          (side bt c s x top-y (max 0d0 (- gap-l x)) bt)
-                          (side bt c s gap-r top-y (max 0d0 (- (+ x w) gap-r)) bt))
-                        (side bt c s x y w bt)))
+                          (side bt c s x top-y (max 0d0 (- gap-l x)) bt t)
+                          (side bt c s gap-r top-y (max 0d0 (- (+ x w) gap-r)) bt t))
+                        (side bt c s x y w bt t)))
                   (multiple-value-bind (c s) (tone (computed-bbc st) (computed-bbs st) t)
-                    (side bb c s x (+ y h (- bb)) w bb))
+                    (side bb c s x (+ y h (- bb)) w bb t))
                   (multiple-value-bind (c s) (tone (computed-blc st) (computed-bls st) nil)
-                    (side bl c s x top-y bl side-h))
+                    (side bl c s x top-y bl side-h nil))
                   (multiple-value-bind (c s) (tone (computed-brc st) (computed-brs st) t)
-                    (side br c s (+ x w (- br)) top-y br side-h))))))))))))
+                    (side br c s (+ x w (- br)) top-y br side-h nil))))))))))))
 
 (defun paint-outline (cr box)
   "Draw an outline outside the border box. It does not change layout."

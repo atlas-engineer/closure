@@ -593,16 +593,20 @@ Internal table boxes are not size containers."
            0d0))))
 
 (defun place-fieldset-legend (box)
-  "Sit the legend on the fieldset's top border, then pad before the rest."
+  "Sit the legend on the fieldset's top border, then pad before the rest.
+When the top border is thicker than the legend, the legend is centered on
+that border. A relative legend keeps its inset after that placement."
   (let ((legend (find-if (lambda (k) (string= (or (box-tag k) "") "legend"))
                          (box-children box))))
     (when legend
       (let* ((st (box-style box))
              (pt (px (computed-pt st) (box-w box)))
              (pb (px (computed-pb st) (box-w box)))
+             (bt (used-border-width (computed-bt st) (computed-bts st)))
              (bb (used-border-width (computed-bb st) (computed-bbs st)))
              (top (box-y box))
-             (yy (+ top (box-h legend) pt)))
+             (legend-drop (max 0d0 (/ (- bt (box-h legend)) 2d0)))
+             (yy (+ top (max (box-h legend) bt) pt)))
         (let* ((bl (used-border-width (computed-bl st) (computed-bls st)))
                (br (used-border-width (computed-br st) (computed-brs st)))
                (pl (px (computed-pl st) (box-w box)))
@@ -644,7 +648,13 @@ Internal table boxes are not size containers."
                                (dolist (c (box-children b)) (move-text c))))))
                 (dolist (child (box-children legend)) (move-text child)))))
           (let ((ldx (- (+ (box-x box) bl pl dx ml) (box-x legend)))
-                (ldy (- top (box-y legend))))
+                (ldy (- (+ top legend-drop) (box-y legend))))
+            (when (and (box-style legend)
+                       (eq (computed-position (box-style legend)) :relative))
+              (incf ldx (px (computed-left (box-style legend)) content-w))
+              (incf ldy (px (computed-top (box-style legend))
+                            (or (definite-length (computed-height st) (box-h box))
+                                0d0))))
             (incf (box-x legend) ldx)
             (incf (box-y legend) ldy)
             (labels ((shift (b)

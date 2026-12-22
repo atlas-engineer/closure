@@ -7111,6 +7111,32 @@ two</xmp><p id='n' style='width:40px'><nobr id='nb'>nobr text</nobr></p>"
       (check "the legend gap hides the overlapped left border"
              (and (> r 250) (> g 250) (> b 250))))))
 
+(defun test-fieldset-border-gap-relative ()
+  (let* ((html "<fieldset id='f' style='border:none;border-top:40px solid #f00;margin:0;padding:0;width:80px'>
+                  <legend id='l' style='padding:0;margin:0;width:40px;height:20px;background:#0f0;position:relative;left:8px;top:4px'></legend>
+                </fieldset>")
+         (path "/tmp/closure-engine-fieldset-gap-relative.png")
+         (root (closure.engine:render-html html :width 120 :height 60
+                                          :stylesheet "body{margin:0}"
+                                          :output path))
+         (field (closure.engine:find-box root "f"))
+         (legend (closure.engine:find-box root "l")))
+    (check "a legend shorter than the top border is centered on that border, then relatively offset"
+           (and field legend
+                (~ (closure.engine:box-x legend)
+                   (+ (closure.engine:box-x field) 8d0))
+                (~ (closure.engine:box-y legend)
+                   (+ (closure.engine:box-y field) 14d0))))
+    (multiple-value-bind (r g b) (png-rgb path 4 20)
+      (check "the thick top border stays red beside a relatively shifted legend"
+             (and (> r 240) (< g 20) (< b 20))))
+    (multiple-value-bind (r g b) (png-rgb path 20 4)
+      (check "the gap follows the legend through the full border thickness"
+             (and (> r 250) (> g 250) (> b 250))))
+    (multiple-value-bind (r g b) (png-rgb path 20 24)
+      (check "the relatively shifted legend paints over its border gap"
+             (and (< r 20) (> g 240) (< b 20))))))
+
 (defun test-all-initial-fieldset ()
   (let* ((root (closure.engine:layout-html
                 "<fieldset id='plain'><legend>Legend</legend>Field</fieldset>
@@ -11974,6 +12000,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-fieldset-details)
   (test-legend-out-of-flow)
   (test-fieldset-border-gap-margin)
+  (test-fieldset-border-gap-relative)
   (test-all-initial-fieldset)
   (test-margin-unit)
   (test-smaller-headings)
