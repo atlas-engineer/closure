@@ -82,7 +82,7 @@ html/time	PASS
 html/bdo	PASS
 html/rp	PASS
 html/rb	PASS
-html/bdi	FAIL
+html/bdi	PASS
 html/ruby	PASS
 html/rt	PASS
 html/rtc	PASS

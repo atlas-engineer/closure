@@ -1917,6 +1917,29 @@
         when (string-equal (dom-element-tag node) tag)
           return node))
 
+(defun html-dir-state (element)
+  "A bdi defaults to auto even when its dir attribute is missing or invalid."
+  (let* ((attr (dom-attr element "dir"))
+         (dir (and attr (string-downcase (trim-ws attr)))))
+    (cond ((member dir '("ltr" "rtl" "auto") :test #'equal) dir)
+          ((string-equal (dom-element-tag element) "bdi") "auto"))))
+
+(defun html-auto-direction (element)
+  "Find the first strong character outside descendants with their own direction."
+  (labels ((scan (node)
+             (cond ((dom-text-p node)
+                    (loop for ch across (dom-text-text node)
+                          thereis (case (sb-unicode:bidi-class ch)
+                                    (:l "ltr")
+                                    ((:r :al) "rtl"))))
+                   ((and (dom-element-p node)
+                         (not (html-dir-state node))
+                         (not (member (dom-element-tag node)
+                                      '("script" "style" "textarea" "template")
+                                      :test #'string-equal)))
+                    (some #'scan (dom-node-children node))))))
+    (some #'scan (dom-node-children element))))
+
 (defun matching-longhands (element rules pseudo inline-decls)
   (let ((found nil))
     (dolist (rule rules)
@@ -2064,14 +2087,13 @@
             (dolist (pair (expand-declaration :list-style-type mapped))
               (push (list (car pair) (cdr pair) decl '(0 0 0 0)) found))))))
     ;; dir sets direction. An author direction wins.
-    (when (and (not pseudo) (dom-attr element "dir"))
-      (let ((raw (string-downcase (string-trim '(#\space #\newline #\tab #\return)
-                                               (or (dom-attr element "dir") "")))))
-        (when (member raw '("ltr" "rtl") :test #'string=)
-          (let ((decl (make-css-decl :property :direction :raw raw
-                                     :origin :author :order 0)))
-            (dolist (pair (expand-declaration :direction raw))
-              (push (list (car pair) (cdr pair) decl '(0 0 0 0)) found))))))
+    (let* ((dir (and (not pseudo) (html-dir-state element)))
+           (raw (if (equal dir "auto") (html-auto-direction element) dir)))
+      (when raw
+        (let ((decl (make-css-decl :property :direction :raw raw
+                                   :origin :author :order 0)))
+          (dolist (pair (expand-declaration :direction raw))
+            (push (list (car pair) (cdr pair) decl '(0 0 0 0)) found)))))
     ;; An author can override hidden with display, or until-found with
     ;; content-visibility. The enumerated keyword must match without trimming.
     (let ((hidden (and (not pseudo) (dom-attr element "hidden"))))

@@ -647,7 +647,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/base/first-href`: Use the first base element with an href to resolve document URLs
 - `html/title`: Collapse ASCII whitespace in HTML document titles
 - `html/div/hidden-until-found`: Keep the box and padding, suppress its contents, and honor author content-visibility overrides.
+- `html/bdi`: Derive bdi direction from the first strong Unicode character
 
 ## Next
 
-1. `html/bdi`
+1. `html/br`

@@ -8333,6 +8333,18 @@ mono two</pre>")
            (and e (< (closure.engine:box-x e) 5d0)
                 (eq (closure.engine::computed-direction (closure.engine::box-style e)) :ltr)))))
 
+(defun test-bdi-direction ()
+  (let* ((root (closure.engine:layout-html
+                "<bdi id='outer'><bdi>A</bdi><span dir='ltr'>B</span><em>١٢ س</em> C</bdi>
+                 <bdi id='fixed' dir='ltr'>س</bdi>"
+                :width 300 :stylesheet "body > bdi { display:block }"))
+         (outer (closure.engine:find-box root "outer"))
+         (fixed (closure.engine:find-box root "fixed")))
+    (check "bdi skips isolated text and finds the first strong letter inside em"
+           (and outer (eq (closure.engine::computed-direction (closure.engine::box-style outer)) :rtl)))
+    (check "an explicit dir overrides bdi's automatic direction"
+           (and fixed (eq (closure.engine::computed-direction (closure.engine::box-style fixed)) :ltr)))))
+
 (defun test-hidden-attr ()
   (let* ((html "<p id='a' hidden>secret</p><p id='b'>shown</p><span id='d' hidden>xxxx</span><span id='e'>y</span><p id='c' hidden style='display:block'>forced</p><p id='u' hidden='until-found'>later</p>")
          (root (closure.engine:layout-html html :width 200
@@ -9135,6 +9147,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-placeholder)
   (test-disabled)
   (test-dir-attr)
+  (test-bdi-direction)
   (test-hidden-attr)
   (test-hidden-until-found)
   (test-reversed-list)
