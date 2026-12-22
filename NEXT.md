@@ -666,7 +666,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/input/email`: Sanitize email input values and trim individual addresses in multiple fields
 - `html/input/radio-group`: Keep only the last checked radio in each name and form group.
 - `html/input/number`: Sanitize number input values to valid floating-point numbers
+- `html/input/date`: Keep a valid date string and treat an invalid date as empty.
 
 ## Next
 
-1. `html/input/date`
+1. `html/input/month`

@@ -119,6 +119,56 @@ and optional exponent. A leading plus, surrounding space, or leftover text fail.
   (let ((value (or raw "")))
     (if (valid-floating-point-number-p value) value "")))
 
+(defun leap-year-p (year)
+  "A Gregorian leap year: divisible by 4, except centuries not divisible by 400."
+  (and (zerop (mod year 4))
+       (or (not (zerop (mod year 100)))
+           (zerop (mod year 400)))))
+
+(defun days-in-month (year month)
+  (case month
+    ((1 3 5 7 8 10 12) 31)
+    ((4 6 9 11) 30)
+    (2 (if (leap-year-p year) 29 28))
+    (t 0)))
+
+(defun valid-date-string-p (string)
+  "HTML valid date string: year of four or more digits and year > 0, then
+two-digit month and day, separated by hyphens, naming a real calendar day."
+  (let ((n (length string))
+        (i 0))
+    (labels ((digit-at (j)
+               (and (< j n) (ascii-digit-p (char string j))))
+             (two-digits (j)
+               (when (and (digit-at j) (digit-at (1+ j)))
+                 (+ (* 10 (- (char-code (char string j)) (char-code #\0)))
+                    (- (char-code (char string (1+ j))) (char-code #\0))))))
+      (loop while (digit-at i) do (incf i))
+      (unless (and (>= i 4)
+                   (< i n)
+                   (char= (char string i) #\-))
+        (return-from valid-date-string-p nil))
+      (let ((year (parse-integer string :end i)))
+        (unless (plusp year)
+          (return-from valid-date-string-p nil))
+        (incf i)
+        (let ((month (two-digits i)))
+          (unless (and month
+                       (<= 1 month 12)
+                       (< (+ i 2) n)
+                       (char= (char string (+ i 2)) #\-))
+            (return-from valid-date-string-p nil))
+          (incf i 3)
+          (let ((day (two-digits i)))
+            (and day
+                 (= n (+ i 2))
+                 (<= 1 day (days-in-month year month)))))))))
+
+(defun date-input-value (raw)
+  "A date field keeps a valid date string and otherwise is empty."
+  (let ((value (or raw "")))
+    (if (valid-date-string-p value) value "")))
+
 (defun form-control-value (el)
   "The current value of a form control. Empty string when EL is not one."
   (let ((tag (and (dom-element-p el) (dom-element-tag el))))
@@ -144,6 +194,8 @@ and optional exponent. A leading plus, surrounding space, or leftover text fail.
                 (t value))))
            ((string= type "number")
             (number-input-value (dom-attr el "value")))
+           ((string= type "date")
+            (date-input-value (dom-attr el "value")))
            ((member type '("checkbox" "radio") :test #'string=)
             (if (dom-attr el "checked") "on" ""))
            ((member type '("submit" "button" "reset") :test #'string=)
@@ -178,6 +230,8 @@ and optional exponent. A leading plus, surrounding space, or leftover text fail.
                     (uncheck-radio-group-except el)))))
            ((string= type "number")
             (set-dom-attr el "value" (number-input-value text)))
+           ((string= type "date")
+            (set-dom-attr el "value" (date-input-value text)))
            (t (set-dom-attr el "value" text))))))
     text))
 

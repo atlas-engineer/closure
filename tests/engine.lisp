@@ -1415,6 +1415,40 @@
                 (closure.engine::placeholder-shown-p ok)
                 (equal "Qty" (closure.engine::control-label ok))))))
 
+(defun test-date-input-value ()
+  (let* ((root (closure.engine:layout-html
+                "<input id=leap type=Date value='2000-02-29'>
+                 <input id=cent type=date value='1900-02-29'>
+                 <input id=zero type=date value='0000-01-01'>
+                 <input id=short type=date value='2024-2-29'>
+                 <input id=april type=date value='2024-04-31'>
+                 <input id=ok type=date value='2024-02-29'>"
+                :width 700 :height 80))
+         (leap (closure.engine::box-element (closure.engine:find-box root "leap")))
+         (cent (closure.engine::box-element (closure.engine:find-box root "cent")))
+         (zero (closure.engine::box-element (closure.engine:find-box root "zero")))
+         (short (closure.engine::box-element (closure.engine:find-box root "short")))
+         (april (closure.engine::box-element (closure.engine:find-box root "april")))
+         (ok (closure.engine::box-element (closure.engine:find-box root "ok"))))
+    (check "a century leap day stays in the date field"
+           (and (equal "2000-02-29" (closure.engine::form-control-value leap))
+                (equal "2000-02-29" (closure.engine::control-label leap))))
+    (check "a century non-leap day, year zero, a short month, and April 31 empty the field"
+           (and (equal "" (closure.engine::form-control-value cent))
+                (equal "" (closure.engine::form-control-value zero))
+                (equal "" (closure.engine::form-control-value short))
+                (equal "" (closure.engine::form-control-value april))
+                (equal "" (closure.engine::control-label cent))))
+    (check "a leap day in a four-year cycle stays visible"
+           (equal "2024-02-29" (closure.engine::control-label ok)))
+    (closure.engine::set-form-control-value ok "2023-02-29")
+    (check "an assigned non-leap February 29 clears the date field"
+           (and (equal "" (closure.engine::form-control-value ok))
+                (equal "" (closure.engine::control-label ok))))
+    (closure.engine::set-form-control-value ok "2024-02-29")
+    (check "an assigned valid leap day stays in the date field"
+           (equal "2024-02-29" (closure.engine::form-control-value ok)))))
+
 (defun test-inline-image-baseline ()
   (let ((png "/tmp/closure-inline-img.png"))
     (write-solid-png png 8 8 0.8d0 0.1d0 0.1d0)
@@ -9442,6 +9476,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-url-input-value)
   (test-email-input-value)
   (test-number-input-value)
+  (test-date-input-value)
   (test-external-css)
   (test-link-rel-whitespace)
   (test-link-media)
