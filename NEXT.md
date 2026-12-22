@@ -676,7 +676,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/input/color`: Sanitize color input values to a simple hex color
 - `html/input/state-required`: Match :required on supported form controls
 - `html/input/state-read-only`: Match :read-only on immutable form controls and other non-editable elements
+- `html/input/state-placeholder-shown`: Match :placeholder-shown on empty fields with a placeholder
 
 ## Next
 
-1. `html/input/state-placeholder-shown`
+1. `html/input/state-out-of-range`

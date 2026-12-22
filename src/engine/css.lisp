@@ -1510,6 +1510,7 @@
       ((equal name "required") (control-required-p el))
       ((equal name "read-write") (element-read-write-p el))
       ((equal name "read-only") (not (element-read-write-p el)))
+      ((equal name "placeholder-shown") (placeholder-shown-p el))
       ((equal name "lang")
        (let ((want (string-downcase (or arg ""))))
          (loop for n = el then (dom-node-parent n)

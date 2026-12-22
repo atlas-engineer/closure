@@ -740,22 +740,26 @@ Among newly inserted radios, the last checked member of a free group wins."
         ((dom-attr el "multiple") 4)
         (t nil)))))
 
+(defun input-supports-placeholder-p (el)
+  "The placeholder attribute applies to text-like inputs. Unknown types are text."
+  (let ((type (string-downcase (or (dom-attr el "type") "text"))))
+    (not (member type '("hidden" "button" "submit" "reset" "image" "checkbox" "radio"
+                        "file" "range" "color" "date" "month" "week" "time"
+                        "datetime-local")
+                 :test #'string=))))
+
 (defun placeholder-shown-p (el)
-  "True when a text field or textarea is empty and has a placeholder."
+  "True when a supporting field is showing its placeholder: the attribute is
+present and the control's value is empty. Whitespace in a textarea is a value."
   (when (and (dom-element-p el)
-             (dom-attr el "placeholder")
-             (plusp (length (dom-attr el "placeholder"))))
+             (dom-attr el "placeholder"))
     (let ((tag (dom-element-tag el)))
       (cond
         ((string= tag "textarea")
-         (zerop (length (string-trim '(#\space #\newline #\tab #\return)
-                                     (dom-text-content el)))))
+         (zerop (length (form-control-value el))))
         ((string= tag "input")
-         (let ((type (string-downcase (or (dom-attr el "type") "text"))))
-           (and (not (member type '("color" "range" "file" "image" "checkbox" "radio"
-                                    "date" "month" "week" "time" "datetime-local")
-                             :test #'string=))
-                (zerop (length (form-control-value el))))))
+         (and (input-supports-placeholder-p el)
+              (zerop (length (form-control-value el)))))
         (t nil)))))
 
 (defun control-label (el)

@@ -1733,6 +1733,36 @@
     (check "contenteditable=false on a child of an editing host matches :read-only"
            (~ (next-height "<div contenteditable><span contenteditable=false></span>") 39d0))))
 
+(defun test-placeholder-shown-state ()
+  (flet ((next-height (markup)
+           (let* ((html (format nil "~a<div id=x></div>" markup))
+                  (root (closure.engine:layout-html
+                         html :width 400
+                         :stylesheet "body{margin:0}div{height:9px}:placeholder-shown + div{height:39px}")))
+             (closure.engine:box-height (closure.engine:find-box root "x")))))
+    (check "an empty textarea with a placeholder matches :placeholder-shown"
+           (~ (next-height "<textarea placeholder=Note></textarea>") 39d0))
+    (check "a textarea whose value is a single space does not match :placeholder-shown"
+           (~ (next-height "<textarea placeholder=Note> </textarea>") 9d0))
+    (check "password, number, and email fields match while empty"
+           (and (~ (next-height "<input type=password placeholder=Secret>") 39d0)
+                (~ (next-height "<input type=number placeholder=Qty>") 39d0)
+                (~ (next-height "<input type=email placeholder=Mail>") 39d0)))
+    (check "an empty placeholder attribute still matches :placeholder-shown"
+           (~ (next-height "<input placeholder=''>") 39d0))
+    (check "a field without a placeholder attribute does not match"
+           (~ (next-height "<input>") 9d0))
+    (check "an unknown input type is a text field and can show a placeholder"
+           (~ (next-height "<input type=foo placeholder=Hint>") 39d0))
+    (check "date, checkbox, and submit ignore the placeholder attribute"
+           (and (~ (next-height "<input type=date placeholder=Day>") 9d0)
+                (~ (next-height "<input type=checkbox placeholder=Tick>") 9d0)
+                (~ (next-height "<input type=submit placeholder=Go>") 9d0)))
+    (check "a disabled empty field still matches :placeholder-shown"
+           (~ (next-height "<input placeholder=Hint disabled>") 39d0))
+    (check "a placeholder attribute on a non-control does not match"
+           (~ (next-height "<div placeholder=Hint></div>") 9d0))))
+
 (defun test-inline-image-baseline ()
   (let ((png "/tmp/closure-inline-img.png"))
     (write-solid-png png 8 8 0.8d0 0.1d0 0.1d0)
@@ -9849,6 +9879,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-color-input-value)
   (test-required-state)
   (test-read-only-state)
+  (test-placeholder-shown-state)
   (test-external-css)
   (test-link-rel-whitespace)
   (test-link-media)
