@@ -2634,20 +2634,23 @@ with no failing candidate. Barred controls and ordinary elements match neither."
 
 (defun list-type-name (raw &optional tag)
   "The list-style-type name for an HTML type attribute, or nil.
-NONE is valid on LI and ignored on OL and UL."
-  (let ((s (string-trim '(#\space #\newline #\tab #\return) (or raw ""))))
-    (cond ((string= s "a") "lower-alpha")
-          ((string= s "A") "upper-alpha")
-          ((string= s "i") "lower-roman")
-          ((string= s "I") "upper-roman")
-          ((zerop (length s)) nil)
+OL maps 1, a, A, i, and I. UL maps disc, circle, and square.
+LI maps both sets plus none. Other values are ignored."
+  (let* ((s (string-trim '(#\space #\newline #\tab #\return) (or raw "")))
+         (tag (string-downcase (or tag "")))
+         (ordered (member tag '("ol" "li") :test #'string=))
+         (unordered (member tag '("ul" "li") :test #'string=)))
+    (cond ((zerop (length s)) nil)
+          ((and ordered (string= s "1")) "decimal")
+          ((and ordered (string= s "a")) "lower-alpha")
+          ((and ordered (string= s "A")) "upper-alpha")
+          ((and ordered (string= s "i")) "lower-roman")
+          ((and ordered (string= s "I")) "upper-roman")
           (t (let ((down (string-downcase s)))
-               (cond ((string= down "1") "decimal")
-                     ((string= down "disc") "disc")
-                     ((string= down "circle") "circle")
-                     ((string= down "square") "square")
-                     ((and (string= down "none")
-                           (string-equal (or tag "") "li"))
+               (cond ((and unordered (string= down "disc")) "disc")
+                     ((and unordered (string= down "circle")) "circle")
+                     ((and unordered (string= down "square")) "square")
+                     ((and (string= tag "li") (string= down "none"))
                       "none")))))))
 
 (defun html-spacing-raw (raw)

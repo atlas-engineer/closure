@@ -10501,6 +10501,38 @@ mono two</pre>")
       (check "ol type=none keeps a decimal marker"
              (and item (string= (closure.engine::box-marker item) "1."))))))
 
+(defun test-ol-circle-type-ignored ()
+  (let* ((html "<ol type='circle'><li id='a'>One</li><li id='b'>Two</li></ol>
+                <ol type='CIRCLE'><li id='c'>Three</li></ol>
+                <ol><li id='d' type='circle'>Four</li></ol>
+                <ul type='CIRCLE'><li id='e'>Five</li></ul>
+                <ol type='circle' style='list-style-type:circle'><li id='f'>Six</li></ol>
+                <ol type='circle'><li id='g' type='A'>Seven</li></ol>")
+         (root (closure.engine:layout-html html :width 240
+                                          :stylesheet "body{margin:0}"))
+         (a (closure.engine:find-box root "a"))
+         (b (closure.engine:find-box root "b"))
+         (c (closure.engine:find-box root "c"))
+         (d (closure.engine:find-box root "d"))
+         (e (closure.engine:find-box root "e"))
+         (f (closure.engine:find-box root "f"))
+         (g (closure.engine:find-box root "g")))
+    (check "ol circle type items" (and a b c d e f g))
+    (check "ol type=circle keeps decimal markers"
+           (and a b
+                (string= (closure.engine::box-marker a) "1.")
+                (string= (closure.engine::box-marker b) "2.")))
+    (check "ol type=CIRCLE keeps a decimal marker"
+           (and c (string= (closure.engine::box-marker c) "1.")))
+    (check "li type=circle inside an ordered list uses a circle marker"
+           (and d (eq (closure.engine::box-marker d) :circle)))
+    (check "ul type=CIRCLE still uses a circle marker"
+           (and e (eq (closure.engine::box-marker e) :circle)))
+    (check "an author circle style still applies on ol type=circle"
+           (and f (eq (closure.engine::box-marker f) :circle)))
+    (check "li type=A still applies when ol type=circle is ignored"
+           (and g (string= (closure.engine::box-marker g) "A.")))))
+
 (defun test-list-style-position-quirks ()
   (labels ((word-x (root text)
              (let ((found nil))
@@ -11277,6 +11309,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-br-clear)
   (test-list-type-attr)
   (test-li-type-attr)
+  (test-ol-circle-type-ignored)
   (test-list-style-position-quirks)
   (test-nowrap-attr)
   (test-hr-size)
