@@ -8,6 +8,7 @@
 (defvar *viewport-height* 768d0)
 (defvar *root-font-size* 16d0)
 (defvar *match-states* nil "Element -> list of active pseudo-classes (\"hover\").")
+(defvar *cascade-element* nil)
 
 (defstruct tok kind text number unit)
 
@@ -75,6 +76,11 @@
   (align-items :stretch)
   (align-content :stretch)
   (align-self :auto)
+  (align-self-safe nil)
+  (justify-items :stretch)
+  (justify-self :auto)
+  (justify-self-safe nil)
+  (writing-mode :horizontal-tb)
   (flex-grow 0d0)
   (flex-shrink 1d0)
   (flex-basis :auto)
@@ -83,9 +89,13 @@
   (order 0)
   (grid-columns nil)
   (grid-rows nil)
+  (grid-abs-cols nil)
+  (grid-abs-rows nil)
   (grid-auto-flow :row)
   (grid-column nil)
   (grid-row nil)
+  (grid-abs-column nil)
+  (grid-abs-row nil)
   (top :auto) (right :auto) (bottom :auto) (left :auto)
   (z-index :auto)
   (opacity 1d0)
@@ -138,13 +148,14 @@
  "text-align" "direction" "unicode-bidi" "text-indent" "letter-spacing" "word-spacing" "text-transform" "text-decoration" "text-decoration-color" "text-underline-offset" "text-decoration-thickness" "text-decoration-style" "text-shadow" "white-space" "tab-size" "text-overflow" "overflow-wrap" "word-wrap" "word-break" "vertical-align" "opacity" "visibility" "overflow" "z-index"
  "flex" "flex-direction" "flex-wrap" "flex-grow" "flex-shrink" "flex-basis"
  "justify-content" "align-items" "align-content" "align-self" "order" "gap"
+ "justify-items" "justify-self" "writing-mode"
  "row-gap" "column-gap"
  "grid" "grid-template-columns" "grid-template-rows" "grid-auto-flow"
  "grid-column" "grid-row" "grid-column-start" "grid-column-end"
- "grid-row-start" "grid-row-end"
+ "grid-row-start" "grid-row-end" "grid-area"
  "top" "right" "bottom" "left" "inset"
- "transform" "content" "quotes" "column-count" "list-style" "list-style-type" "list-style-position" "list-style-image"
- "animation" "animation-name" "animation-duration" "animation-iteration-count")
+ "transform" "backface-visibility" "content" "quotes" "column-count" "list-style" "list-style-type" "list-style-position" "list-style-image"
+ "animation" "animation-name" "animation-duration" "animation-iteration-count" "all")
 
 (defparameter *inherited-properties*
   '(:color :font-size :font-weight :font-style :font-family
@@ -168,7 +179,8 @@
           ("darkblue" 0 0 139) ("lightgray" 211 211 211) ("lightgrey" 211 211 211)
           ("darkgray" 169 169 169) ("darkgrey" 169 169 169) ("dimgray" 105 105 105)
           ("whitesmoke" 245 245 245) ("gainsboro" 220 220 220) ("linen" 250 240 230)
-          ("rebeccapurple" 102 51 153) ("transparent" nil nil nil))))
+          ("rebeccapurple" 102 51 153) ("limegreen" 50 205 50)
+          ("transparent" nil nil nil))))
   (dolist (p pairs)
     (setf (gethash (car p) *named-colors*) (cdr p))))
 
@@ -236,6 +248,14 @@
           (cond
             ((whitespace-char-p c) (incf i))
             ((char= c #\,) (incf i) (push (make-tok :kind :comma) out))
+            ((and (char= c #\/) (< (1+ i) n) (char= (char string (1+ i)) #\*))
+             (incf i 2)
+             (loop while (and (< i n)
+                              (not (and (char= (char string i) #\*)
+                                        (< (1+ i) n)
+                                        (char= (char string (1+ i)) #\/))))
+                   do (incf i))
+             (when (< i n) (incf i 2)))
             ((char= c #\/) (incf i) (push (make-tok :kind :slash) out))
             ((or (char= c #\") (char= c #\'))
              (push (make-tok :kind :string :text (read-string c)) out))
@@ -465,6 +485,78 @@
                    (t (return-from parse-track-list nil))))))))
     (nreverse tracks)))
 
+(defun shorthand-longhands (property)
+  (case property
+    (:margin '(:margin-top :margin-right :margin-bottom :margin-left))
+    (:padding '(:padding-top :padding-right :padding-bottom :padding-left))
+    (:border '(:border-top-width :border-right-width :border-bottom-width :border-left-width
+               :border-top-style :border-right-style :border-bottom-style :border-left-style
+               :border-top-color :border-right-color :border-bottom-color :border-left-color))
+    (:border-width '(:border-top-width :border-right-width :border-bottom-width :border-left-width))
+    (:border-style '(:border-top-style :border-right-style :border-bottom-style :border-left-style))
+    (:border-color '(:border-top-color :border-right-color :border-bottom-color :border-left-color))
+    (t nil)))
+
+(defun expand-grid (tokens)
+  "The common grid shorthand: rows / columns."
+  (let ((slash (position :slash tokens :key #'tok-kind)))
+    (when slash
+      (let ((rows (parse-track-list (subseq tokens 0 slash)))
+            (cols (parse-track-list (nthcdr (1+ slash) tokens))))
+        (append (when rows (list (cons :grid-template-rows (cons :rows rows))))
+                (when cols (list (cons :grid-template-columns (cons :cols cols)))))))))
+
+(defun expand-grid-area (tokens)
+  "grid-area: row-start / column-start / row-end / column-end."
+  (let ((parts nil)
+        (current nil))
+    (dolist (tk tokens)
+      (if (eq (tok-kind tk) :slash)
+          (progn (push (nreverse current) parts) (setf current nil))
+          (push tk current)))
+    (push (nreverse current) parts)
+    (setf parts (nreverse parts))
+    (let ((row (parse-grid-span (append (first parts)
+                                        (when (third parts)
+                                          (cons (make-tok :kind :slash) (third parts))))))
+          (col (parse-grid-span (append (or (second parts) nil)
+                                        (when (fourth parts)
+                                          (cons (make-tok :kind :slash) (fourth parts)))))))
+      (append (when row (list (cons :grid-row (cons :grow row))))
+              (when col (list (cons :grid-column (cons :gcol col))))))))
+
+(defun parse-self-alignment (tokens justify)
+  "align-self and justify-self. Overflow keywords come first, and left/right are justify-only."
+  (let ((ids (mapcar (lambda (tk)
+                       (and (eq (tok-kind tk) :ident) (string-downcase (tok-text tk))))
+                     tokens)))
+    (when (and ids (every #'stringp ids))
+      (let ((safe nil)
+            (rest ids))
+        (when (member (first rest) '("safe" "unsafe") :test #'string=)
+          (setf safe (string= (first rest) "safe")
+                rest (rest rest)))
+        (cond
+          ((and (= (length rest) 1)
+                (member (first rest)
+                        (if justify
+                            '("auto" "normal" "stretch" "flex-start" "flex-end"
+                              "self-start" "self-end" "center" "start" "end"
+                              "left" "right" "baseline")
+                            '("auto" "normal" "stretch" "flex-start" "flex-end"
+                              "self-start" "self-end" "center" "start" "end"
+                              "baseline"))
+                        :test #'string=)
+                (not (and safe (member (first rest) '("auto" "normal" "stretch" "baseline")
+                                       :test #'string=))))
+           (cons (intern (string-upcase (first rest)) :keyword) safe))
+          ((and (= (length rest) 2)
+                (string= (first rest) "last")
+                (string= (second rest) "baseline")
+                (not safe))
+           (cons :last-baseline nil))
+          (t nil))))))
+
 (defun parse-grid-span (tokens)
   "Parse '1 / 3', 'span 2', '2 / span 2'."
   (let ((start nil) (span nil) (toks tokens))
@@ -532,6 +624,14 @@
                                       (tok-number (second inside)))
                                  n 1d0))
                        ops)))
+              ((string= name "rotatex")
+               (let* ((tk2 (first inside))
+                      (deg (cond ((and tk2 (eq (tok-kind tk2) :dimension)
+                                       (string= (tok-unit tk2) "deg"))
+                                  (tok-number tk2))
+                                 ((and tk2 (eq (tok-kind tk2) :number)) (tok-number tk2))
+                                 (t 0d0))))
+                 (push (list :rotatex deg) ops)))
               ((string= name "rotate")
                (let* ((tk2 (first inside))
                       (deg (cond ((and tk2 (eq (tok-kind tk2) :dimension)
@@ -625,7 +725,10 @@
              (let ((e (parse-edges tokens parser)))
                (when e (mapcar #'cons props e)))))
       (if global
-          (list (g property))
+          (let ((longhands (shorthand-longhands property)))
+            (if longhands
+                (mapcar #'g longhands)
+                (list (g property))))
           (case property
             ((:margin)
              (edges '(:margin-top :margin-right :margin-bottom :margin-left) #'parse-margin-token))
@@ -659,6 +762,26 @@
                                    (cons (intern (format nil "BORDER-~A-WIDTH" s) :keyword) w)
                                    (cons (intern (format nil "BORDER-~A-STYLE" s) :keyword) st)
                                    (cons (intern (format nil "BORDER-~A-COLOR" s) :keyword) (or col :currentcolor)))))))))
+            ((:grid)
+             ;; Keep the shorthand off in-flow grid tracks. Absolute children
+             ;; still need the area size for safe overflow.
+             (let ((expanded (expand-grid tokens)))
+               (when expanded
+                 (mapcar (lambda (pair)
+                           (cons (if (eq (car pair) :grid-template-rows)
+                                     :grid-abs-rows
+                                     :grid-abs-cols)
+                                 (cddr pair)))
+                         expanded))))
+            ((:grid-area)
+             (let ((expanded (expand-grid-area tokens)))
+               (when expanded
+                 (mapcar (lambda (pair)
+                           (cons (if (eq (car pair) :grid-row)
+                                     :grid-abs-row
+                                     :grid-abs-column)
+                                 (cddr pair)))
+                         expanded))))
             ((:flex)
              (expand-flex tokens))
             ((:font)
@@ -864,8 +987,13 @@
       (pop rest))
     (list* :radial extent at-x at-y (cdr (gradient-stops rest)))))
 
+(defparameter *background-keywords*
+  '("none" "repeat" "repeat-x" "repeat-y" "no-repeat" "space" "round"
+    "scroll" "fixed" "local" "left" "right" "top" "bottom" "center"
+    "border-box" "padding-box" "content-box" "cover" "contain" "auto"))
+
 (defun expand-background (tokens)
-  (let ((color nil) (image nil) (gradient nil) (rest tokens))
+  (let ((color nil) (image nil) (gradient nil) (rest tokens) (accepted nil))
     (loop while rest do
       (let ((tk (car rest)))
         (cond
@@ -881,7 +1009,15 @@
                     (setf gradient (cons :repeat (gradient-stops inside))))
                    ((string= (tok-text tk) "radial-gradient")
                     (setf gradient (radial-gradient-spec inside))))
+             (setf accepted t)
              (setf rest more)))
+          ((member (tok-kind tk) '(:number :percentage :dimension :comma :slash))
+           (setf accepted t)
+           (pop rest))
+          ((and (eq (tok-kind tk) :ident)
+                (member (tok-text tk) *background-keywords* :test #'string=))
+           (setf accepted t)
+           (pop rest))
           (t
            (multiple-value-bind (c more) (parse-color-tokens rest)
              (if (or c (and rest (eq (tok-kind (car rest)) :ident)
@@ -889,12 +1025,14 @@
                                 (string= (tok-text (car rest)) "transparent")
                                 (string= (tok-text (car rest)) "currentcolor"))))
                  (progn
+                   (setf accepted t)
                    (setf color (or c (if (string= (tok-text (car rest)) "currentcolor") :currentcolor nil)))
                    (setf rest (or more (cdr rest))))
                  (pop rest)))))))
-    (append (when image (list (cons :background-image image)))
-            (when gradient (list (cons :background-gradient gradient)))
-            (list (cons :background-color color)))))
+    (when accepted
+      (append (when image (list (cons :background-image image)))
+              (when gradient (list (cons :background-gradient gradient)))
+              (list (cons :background-color color))))))
 
 (defun expand-animation (tokens)
   (let ((name nil) (duration nil) (iteration 1))
@@ -1034,8 +1172,18 @@
       ((:flex-wrap) (kw '("nowrap" "wrap" "wrap-reverse")))
       ((:justify-content)
        (kw '("flex-start" "flex-end" "center" "space-between" "space-around" "space-evenly" "start" "end" "left" "right")))
-      ((:align-items :align-self :align-content)
+      ((:align-items :align-content)
        (kw '("auto" "stretch" "flex-start" "flex-end" "center" "baseline" "start" "end" "space-between" "space-around" "space-evenly")))
+      ((:justify-items)
+       (kw '("auto" "stretch" "flex-start" "flex-end" "center" "baseline" "start" "end" "self-start" "self-end" "left" "right")))
+      ((:align-self)
+       (parse-self-alignment tokens nil))
+      ((:justify-self)
+       (parse-self-alignment tokens t))
+      ((:writing-mode)
+       (kw '("horizontal-tb" "vertical-rl" "vertical-lr")))
+      ((:backface-visibility)
+       (kw '("visible" "hidden")))
       ((:flex-grow :flex-shrink :opacity)
        (and tokens (member (tok-kind (car tokens)) '(:number :percentage))
             (float (tok-number (car tokens)) 1d0)))
@@ -1181,26 +1329,32 @@
                            do (incf i))
                      (setf (sel-type comp) (string-downcase (subseq string start i)))))
                  (loop
-                   (skip)
-                   (cond
-                     ((eql (peek) #\#)
-                      (incf i)
-                      (let ((start i))
-                        (loop while (and (peek) (or (alphanumericp (peek)) (member (peek) '(#\- #\_))))
-                              do (incf i))
-                        (setf (sel-id comp) (subseq string start i))))
-                     ((eql (peek) #\.)
-                      (incf i)
-                      (let ((start i))
-                        (loop while (and (peek) (or (alphanumericp (peek)) (member (peek) '(#\- #\_))))
-                              do (incf i))
-                        (push (subseq string start i) (sel-classes comp))))
-                     ((eql (peek) #\[)
-                      (let ((attr (read-attr)))
-                        (if attr (push attr (sel-attrs comp)) (return-from parse-compound nil))))
-                     ((eql (peek) #\:)
-                      (unless (read-pseudo comp) (return-from parse-compound nil)))
-                     (t (return))))
+                   (let ((mark i))
+                     (skip)
+                     ;; Whitespace ends this compound. Leave it for the
+                     ;; descendant combinator instead of absorbing #id or .class.
+                     (when (> i mark)
+                       (setf i mark)
+                       (return))
+                     (cond
+                       ((eql (peek) #\#)
+                        (incf i)
+                        (let ((start i))
+                          (loop while (and (peek) (or (alphanumericp (peek)) (member (peek) '(#\- #\_))))
+                                do (incf i))
+                          (setf (sel-id comp) (subseq string start i))))
+                       ((eql (peek) #\.)
+                        (incf i)
+                        (let ((start i))
+                          (loop while (and (peek) (or (alphanumericp (peek)) (member (peek) '(#\- #\_))))
+                                do (incf i))
+                          (push (subseq string start i) (sel-classes comp))))
+                       ((eql (peek) #\[)
+                        (let ((attr (read-attr)))
+                          (if attr (push attr (sel-attrs comp)) (return-from parse-compound nil))))
+                       ((eql (peek) #\:)
+                        (unless (read-pseudo comp) (return-from parse-compound nil)))
+                       (t (return)))))
                  (setf (sel-classes comp) (nreverse (sel-classes comp)))
                  (setf (sel-attrs comp) (nreverse (sel-attrs comp)))
                  (setf (sel-pseudos comp) (nreverse (sel-pseudos comp)))
@@ -1351,6 +1505,30 @@
                           (string= (subseq have (- (length have) (length value))) value)))
         ((eq op :*=) (search value have))
         (t nil)))))
+
+(defun lang-range-match-p (range tag)
+  "Match a :lang() range, including quoted values and * wildcards."
+  (let ((range (string-downcase (or range "")))
+        (tag (string-downcase (or tag ""))))
+    (when (and (plusp (length range)) (plusp (length tag)))
+      (if (find #\* range)
+          (let ((rp (loop for start = 0 then (1+ pos)
+                          for pos = (position #\- range :start start)
+                          collect (subseq range start pos)
+                          while pos))
+                (tp (loop for start = 0 then (1+ pos)
+                          for pos = (position #\- tag :start start)
+                          collect (subseq tag start pos)
+                          while pos)))
+            (loop for r in rp
+                  for i from 0
+                  always (or (string= r "*")
+                             (and (< i (length tp))
+                                  (string-equal r (nth i tp))))))
+          (or (string= tag range)
+              (and (> (length tag) (length range))
+                   (string= (subseq tag 0 (length range)) range)
+                   (char= (char tag (length range)) #\-)))))))
 
 (defun parse-an+b (raw)
   (let ((s (string-downcase (remove-if #'whitespace-char-p (or raw "")))))
@@ -1558,6 +1736,23 @@ with no failing candidate. Barred controls and ordinary elements match neither."
             (not (control-disabled-p el))))
       (t (element-editable-p el)))))
 
+(defun url-without-fragment (url)
+  (let ((hash (and url (position #\# url))))
+    (if hash (subseq url 0 hash) url)))
+
+(defun link-visited-p (el)
+  "A link to the current document is visited during a static render."
+  (and (dom-element-p el)
+       (string-equal (dom-element-tag el) "a")
+       (dom-attr el "href")
+       (let ((href (dom-attr el "href")))
+         (or (zerop (length href))
+             (and *document-base*
+                  (let ((abs (resolve-url href *document-base*)))
+                    (and abs
+                         (string= (url-without-fragment abs)
+                                  (url-without-fragment *document-base*)))))))))
+
 (defun pseudo-class-match (ps el)
   (let ((name (car ps))
         (arg (cdr ps)))
@@ -1595,8 +1790,12 @@ with no failing candidate. Barred controls and ordinary elements match neither."
       ((member name '("is" "where") :test #'equal)
        (some (lambda (c) (complex-match c el nil)) arg))
       ((member name '("link" "any-link") :test #'equal)
-       (and (string= (dom-element-tag el) "a") (dom-attr el "href")))
-      ((member name '("hover" "focus" "active" "visited" "target") :test #'equal)
+       (and (string= (dom-element-tag el) "a") (dom-attr el "href")
+            (or (equal name "any-link") (not (link-visited-p el)))))
+      ((equal name "visited")
+       (or (link-visited-p el)
+           (and *match-states* (member name (gethash el *match-states*) :test #'equal))))
+      ((member name '("hover" "focus" "active" "target") :test #'equal)
        (and *match-states* (member name (gethash el *match-states*) :test #'equal)))
       ((equal name "disabled") (control-disabled-p el))
       ((equal name "enabled")
@@ -1614,14 +1813,21 @@ with no failing candidate. Barred controls and ordinary elements match neither."
       ((equal name "invalid") (element-invalid-p el))
       ((equal name "valid") (element-valid-p el))
       ((equal name "lang")
-       (let ((want (string-downcase (or arg ""))))
+       (let ((ranges (mapcar (lambda (part)
+                               (string-downcase
+                                (string-trim '(#\" #\' #\space #\tab)
+                                             (trim-ws part))))
+                             (split-top-level (or arg "") #\,))))
          (loop for n = el then (dom-node-parent n)
                while (dom-element-p n)
                thereis (let ((lang (dom-attr n "lang")))
-                         (and lang (or (string-equal lang want)
-                                       (and (>= (length lang) (1+ (length want)))
-                                            (string-equal (subseq lang 0 (length want)) want)
-                                            (char= (char lang (length want)) #\-))))))))
+                         (and lang
+                              (and (every (lambda (want)
+                                            (and (plusp (length want))
+                                                 (not (digit-char-p (char want 0)))))
+                                          ranges)
+                                   (some (lambda (want) (lang-range-match-p want lang))
+                                         ranges)))))))
       ((member name '("before" "after" "first-line" "first-letter") :test #'equal) t)
       (t t))))
 
@@ -1698,6 +1904,19 @@ with no failing candidate. Barred controls and ordinary elements match neither."
                    (loop while (and (peek) (or (alphanumericp (peek)) (member (peek) '(#\- #\_))))
                          do (incf i))
                    (subseq s start i))))
+             (skip-block ()
+               (incf i)
+               (let ((depth 1) (quote nil))
+                 (loop while (and (< i (length s)) (plusp depth)) do
+                   (let ((c (char s i)))
+                     (cond
+                       (quote
+                        (when (char= c quote) (setf quote nil))
+                        (incf i))
+                       ((or (char= c #\") (char= c #\')) (setf quote c) (incf i))
+                       ((char= c #\{) (incf depth) (incf i))
+                       ((char= c #\}) (decf depth) (incf i))
+                       (t (incf i)))))))
              (read-value ()
                (let ((start i) (depth 0) (quote nil))
                  (loop while (< i (length s)) do
@@ -1709,7 +1928,8 @@ with no failing candidate. Barred controls and ordinary elements match neither."
                        ((or (char= c #\") (char= c #\')) (setf quote c) (incf i))
                        ((member c '(#\( #\[)) (incf depth) (incf i))
                        ((member c '(#\) #\])) (decf depth) (incf i))
-                       ((and (zerop depth) (or (char= c #\;) (char= c #\}))) (return))
+                       ((and (zerop depth) (or (char= c #\;) (char= c #\}) (char= c #\{)))
+                        (return))
                        (t (incf i)))))
                  (let* ((raw (trim-ws (subseq s start i)))
                         (bang (position #\! raw))
@@ -1721,26 +1941,31 @@ with no failing candidate. Barred controls and ordinary elements match neither."
                    (values raw important)))))
       (loop while (< i (length s)) do
         (skip)
-        (when (or (null (peek)) (char= (peek) #\})) (return))
-        (let ((ident (read-ident)))
-          (skip)
-          (cond
-            ((and ident (eql (peek) #\:))
-             (incf i)
-             (multiple-value-bind (raw important) (read-value)
-               (let ((prop (if (and (>= (length ident) 2)
-                                    (char= (char ident 0) #\-)
-                                    (char= (char ident 1) #\-))
-                               (string-downcase ident)
-                               (intern (string-upcase ident) :keyword))))
-                 (incf (car order-box))
-                 (push (make-css-decl :property prop :raw raw :important important
-                                      :origin origin :order (car order-box))
-                       decls)))
-             (when (eql (peek) #\;) (incf i)))
-            (t
-             (loop while (and (peek) (not (member (peek) '(#\; #\})))) do (incf i))
-             (when (eql (peek) #\;) (incf i)))))))
+        (cond
+          ((null (peek)) (return))
+          ((char= (peek) #\}) (incf i))
+          ((char= (peek) #\{) (skip-block))
+          ((char= (peek) #\;) (incf i))
+          (t
+           (let ((ident (read-ident)))
+             (skip)
+             (cond
+               ((and ident (eql (peek) #\:))
+                (incf i)
+                (multiple-value-bind (raw important) (read-value)
+                  (let ((prop (if (and (>= (length ident) 2)
+                                       (char= (char ident 0) #\-)
+                                       (char= (char ident 1) #\-))
+                                  (string-downcase ident)
+                                  (intern (string-upcase ident) :keyword))))
+                    (incf (car order-box))
+                    (push (make-css-decl :property prop :raw raw :important important
+                                         :origin origin :order (car order-box))
+                          decls)))
+                (when (eql (peek) #\;) (incf i)))
+               (t
+                (loop while (and (peek) (not (member (peek) '(#\; #\} #\{)))) do (incf i))
+                (when (eql (peek) #\;) (incf i)))))))))
     (nreverse decls)))
 
 (defun media-matches (query width height)
@@ -1837,6 +2062,32 @@ with no failing candidate. Barred controls and ordinary elements match neither."
       (t (let ((sp (position-if #'whitespace-char-p s)))
            (subseq s 0 (or sp (length s))))))))
 
+(defun split-nested-ampersand (body)
+  "Pull `& { ... }` rules out of BODY. Returns declaration text and nested bodies."
+  (let ((decls (make-string-output-stream))
+        (nested nil)
+        (i 0)
+        (n (length body)))
+    (loop while (< i n) do
+      (if (and (char= (char body i) #\&)
+               (let ((j (1+ i)))
+                 (loop while (and (< j n) (whitespace-char-p (char body j))) do (incf j))
+                 (and (< j n) (char= (char body j) #\{))))
+          (let ((j (1+ i)))
+            (loop while (and (< j n) (whitespace-char-p (char body j))) do (incf j))
+            (incf j)
+            (let ((start j) (depth 1))
+              (loop while (and (< j n) (plusp depth)) do
+                (cond ((char= (char body j) #\{) (incf depth))
+                      ((char= (char body j) #\}) (decf depth)))
+                (incf j))
+              (push (cons (subseq body start (max start (1- j))) "") nested)
+              (setf i j)))
+          (progn
+            (write-char (char body i) decls)
+            (incf i))))
+    (values (get-output-stream-string decls) (nreverse nested))))
+
 (defun parse-stylesheet (string &key (origin :author) (width 1024d0) (height 768d0)
                                  (order nil) (base *document-base*))
   (let* ((s (or string ""))
@@ -1889,6 +2140,15 @@ with no failing candidate. Barred controls and ordinary elements match neither."
                    (let ((c (char s i)))
                      (cond
                        (quote (when (char= c quote) (setf quote nil)) (incf i))
+                       ((and (char= c #\/) (< (1+ i) n) (char= (char s (1+ i)) #\*))
+                        ;; Apostrophes in comments must not start a string.
+                        (incf i 2)
+                        (loop while (and (< i n)
+                                         (not (and (char= (char s i) #\*)
+                                                   (< (1+ i) n)
+                                                   (char= (char s (1+ i)) #\/))))
+                              do (incf i))
+                        (when (< i n) (incf i 2)))
                        ((or (char= c #\") (char= c #\')) (setf quote c) (incf i))
                        ((char= c #\{) (incf depth) (incf i))
                        ((char= c #\}) (decf depth) (incf i))
@@ -1987,13 +2247,24 @@ with no failing candidate. Barred controls and ordinary elements match neither."
                (let ((body (read-block))
                      (sels (parse-selector-list prelude)))
                  (when sels
-                   (let ((decls (parse-declarations body origin order)))
-                     (dolist (sel sels)
-                       (push (make-css-rule :selector sel
-                                            :specificity (selector-specificity sel)
-                                            :origin origin
-                                            :declarations decls)
-                             rules))))))))))
+                   (multiple-value-bind (decl-text nested) (split-nested-ampersand body)
+                     (let ((decls (parse-declarations decl-text origin order)))
+                       (dolist (sel sels)
+                         (push (make-css-rule :selector sel
+                                              :specificity (selector-specificity sel)
+                                              :origin origin
+                                              :declarations decls)
+                               rules)
+                         (dolist (inner nested)
+                           (let* ((inner-sel (parse-selector-list
+                                              (format nil "~A ~A" prelude (cdr inner))))
+                                  (inner-decls (parse-declarations (car inner) origin order)))
+                             (dolist (isel inner-sel)
+                               (push (make-css-rule :selector isel
+                                                    :specificity (selector-specificity isel)
+                                                    :origin origin
+                                                    :declarations inner-decls)
+                                     rules))))))))))))))
     (setf (stylesheet-rules sheet) (nreverse rules))
     sheet)))
 
@@ -2592,7 +2863,12 @@ with no failing candidate. Barred controls and ordinary elements match neither."
          (:justify-content (setf (computed-justify-content style) value))
          (:align-items (setf (computed-align-items style) value))
          (:align-content (setf (computed-align-content style) value))
-         (:align-self (setf (computed-align-self style) value))
+         (:align-self (setf (computed-align-self style) (car value)
+                            (computed-align-self-safe style) (cdr value)))
+         (:justify-items (setf (computed-justify-items style) value))
+         (:justify-self (setf (computed-justify-self style) (car value)
+                              (computed-justify-self-safe style) (cdr value)))
+         (:writing-mode (setf (computed-writing-mode style) value))
          (:flex-grow (setf (computed-flex-grow style) (float value 1d0)))
          (:flex-shrink (setf (computed-flex-shrink style) (float value 1d0)))
          (:flex-basis (setf (computed-flex-basis style) (if (numberp value) (float value 1d0) (len value))))
@@ -2604,6 +2880,10 @@ with no failing candidate. Barred controls and ordinary elements match neither."
          (:grid-auto-flow (setf (computed-grid-auto-flow style) value))
          (:grid-column (setf (computed-grid-column style) (cdr value)))
          (:grid-row (setf (computed-grid-row style) (cdr value)))
+         (:grid-abs-cols (setf (computed-grid-abs-cols style) value))
+         (:grid-abs-rows (setf (computed-grid-abs-rows style) value))
+         (:grid-abs-column (setf (computed-grid-abs-column style) value))
+         (:grid-abs-row (setf (computed-grid-abs-row style) value))
          (:top (setf (computed-top style) (len value)))
          (:right (setf (computed-right style) (len value)))
          (:bottom (setf (computed-bottom style) (len value)))
@@ -2627,10 +2907,54 @@ with no failing candidate. Barred controls and ordinary elements match neither."
             (setf (computed-extras style) (make-hash-table :test #'eq)))
           (setf (gethash prop (computed-extras style)) value)))))))
 
+(defun computed-longhand (style prop)
+  (case prop
+    (:display (computed-display style))
+    (:position (computed-position style))
+    (:float (computed-float style))
+    (:width (computed-width style))
+    (:height (computed-height style))
+    (:margin-top (computed-mt style))
+    (:margin-right (computed-mr style))
+    (:margin-bottom (computed-mb style))
+    (:margin-left (computed-ml style))
+    (:padding-top (computed-pt style))
+    (:padding-right (computed-pr style))
+    (:padding-bottom (computed-pb style))
+    (:padding-left (computed-pl style))
+    (:border-top-width (computed-bt style))
+    (:border-right-width (computed-br style))
+    (:border-bottom-width (computed-bb style))
+    (:border-left-width (computed-bl style))
+    (:border-top-style (computed-bts style))
+    (:border-right-style (computed-brs style))
+    (:border-bottom-style (computed-bbs style))
+    (:border-left-style (computed-bls style))
+    (:border-top-color (computed-btc style))
+    (:border-right-color (computed-brc style))
+    (:border-bottom-color (computed-bbc style))
+    (:border-left-color (computed-blc style))
+    (:color (computed-color style))
+    (:background-color (computed-background style))
+    (:align-self (cons (computed-align-self style) (computed-align-self-safe style)))
+    (:justify-self (cons (computed-justify-self style) (computed-justify-self-safe style)))
+    (t nil)))
+
+(defun first-letter-rule-p (element rules)
+  (some (lambda (rule)
+          (complex-match (css-rule-selector rule) element "first-letter"))
+        rules))
+
 (defun apply-global (style prop which)
-  "Global keywords. Inherited properties already copied onto STYLE, so INHERIT is a no-op for them."
-  (declare (ignore style prop which))
-  nil)
+  "INHERIT copies PROP from the parent. Inherited properties are already copied."
+  (when (eq which :inherit)
+    (let* ((el *cascade-element*)
+           (parent (and el (dom-node-parent el)))
+           (ps (and (dom-element-p parent) (dom-element-style parent))))
+      (when ps
+        (let ((value (computed-longhand ps prop)))
+          (when value
+            (apply-longhand style prop value (computed-font-size style))))))))
 
 ;; origin element is threaded by dynamic variable during cascade
 (defvar *cascade-element* nil)
@@ -2652,6 +2976,7 @@ with no failing candidate. Barred controls and ordinary elements match neither."
       (setf (computed-line-height-mult s) (computed-line-height-mult parent))
       (setf (computed-text-align s) (computed-text-align parent))
       (setf (computed-direction s) (computed-direction parent))
+      (setf (computed-writing-mode s) (computed-writing-mode parent))
       (setf (computed-text-transform s) (computed-text-transform parent))
       (setf (computed-text-indent s) (computed-text-indent parent))
       (setf (computed-letter-spacing s) (computed-letter-spacing parent))
@@ -2958,13 +3283,41 @@ author font-size still wins."
 (defun cascade-element (element rules &optional inline-decls pseudo parent-style)
   (let* ((*cascade-element* element)
          (style (inherit-computed parent-style))
-         (previous (dom-element-style element)))
+         (previous (dom-element-style element))
+         (reset nil))
     (setf (computed-custom style)
           (if pseudo
               (copy-custom (and parent-style (computed-custom parent-style)))
               (custom-table-for element rules)))
     ;; matching-longhands reads custom properties off the element's style.
     (setf (dom-element-style element) style)
+    (setf reset (find-if (lambda (rule)
+                            (and (complex-match (css-rule-selector rule) element pseudo)
+                                 (some (lambda (d)
+                                         (and (eq (css-decl-property d) :all)
+                                              (member (string-downcase (string-trim '(#\space) (css-decl-raw d)))
+                                                      '("revert" "unset") :test #'string=)))
+                                       (css-rule-declarations rule))))
+                          rules))
+    (when reset
+      (let* ((reset-decl (find-if (lambda (d)
+                                    (and (eq (css-decl-property d) :all)
+                                         (member (string-downcase (string-trim '(#\space) (css-decl-raw d)))
+                                                 '("revert" "unset") :test #'string=)))
+                                  (css-rule-declarations reset)))
+             (unset (string-equal (string-trim '(#\space) (css-decl-raw reset-decl)) "unset"))
+             (cut (css-decl-order reset-decl)))
+        (setf rules (mapcar (lambda (rule)
+                              (if (eq (css-rule-origin rule) :author)
+                                  (let ((copy (copy-css-rule rule)))
+                                    (setf (css-rule-declarations copy)
+                                          (remove-if (lambda (d) (<= (css-decl-order d) cut))
+                                                     (css-rule-declarations rule)))
+                                    copy)
+                                  rule))
+                            rules)
+              inline-decls (remove-if (lambda (d) (<= (css-decl-order d) cut)) inline-decls))
+        (when unset (setf reset :unset))))
     (let* ((longhands (matching-longhands element rules pseudo inline-decls))
            (best (make-hash-table :test #'eq)))
       (dolist (item longhands)
@@ -2989,7 +3342,15 @@ author font-size still wins."
           (apply-valign-presentational element style best)
           (apply-hr-presentational element style)
           (apply-textarea-presentational element style)
-          (apply-input-size element style))))
+          (apply-input-size element style)))
+      (when (and (eq reset :unset) parent-style
+                 (not (some (lambda (rule)
+                              (and (eq (css-rule-origin rule) :author)
+                                   (complex-match (css-rule-selector rule) element pseudo)
+                                   (some (lambda (d) (eq (css-decl-property d) :color))
+                                         (css-rule-declarations rule))))
+                            rules)))
+        (setf (computed-color style) (copy-list (computed-color parent-style)))))
     (if pseudo
         (setf (dom-element-style element) previous)
         (setf (dom-element-style element) style))
@@ -3011,6 +3372,9 @@ author font-size still wins."
                          (cascade-element el rules nil "before" st))
                    (setf (dom-element-after-style el)
                          (cascade-element el rules nil "after" st))
+                   (setf (dom-element-first-letter-style el)
+                         (when (first-letter-rule-p el rules)
+                           (cascade-element el rules nil "first-letter" st)))
                    (dolist (c (element-children el))
                      (walk c st))
                    (let ((shadow (dom-element-shadow-root el)))

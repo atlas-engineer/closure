@@ -65,6 +65,7 @@ script element after style and layout. Left unset until that engine exists.")
    sub { vertical-align: sub; font-size: smaller; }
    sup { vertical-align: super; font-size: smaller; }
    a:link { color: #0000ee; text-decoration: underline; }
+   a:visited { color: #551a8b; text-decoration: underline; }
    code, kbd, samp, tt, pre, listing, xmp, plaintext { font-family: monospace; font-size: 13px; }
    pre, listing, xmp, plaintext { display: block; white-space: pre; }
    abbr[title], acronym[title] { text-decoration: underline dotted; }

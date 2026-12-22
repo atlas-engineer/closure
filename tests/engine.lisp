@@ -4213,22 +4213,35 @@ b</div>"
                             (dolist (c (closure.engine::box-children b)) (walk c)))))
                  (walk host))
                found)))
+    (labels ((line-width (root id)
+               (let ((host (closure.engine:find-box root id))
+                     (found nil))
+                 (labels ((walk (b)
+                            (when b
+                              (when (eq (closure.engine::box-kind b) :line)
+                                (setf found b))
+                              (dolist (c (closure.engine::box-children b)) (walk c)))))
+                   (walk host))
+                 (when found
+                   (reduce #'+ (closure.engine::box-children found)
+                           :key #'closure.engine:box-width
+                           :initial-value 0d0)))))
     (let* ((html (format nil "<pre id='p'>A~AB</pre><pre id='q' style='tab-size:4'>A~AB</pre><p id='n'>A~AB</p>"
                          #\tab #\tab #\tab))
            (root (closure.engine:layout-html html :width 400 :height 80
                                             :stylesheet "body{margin:0} pre{margin:0} p{margin:0}"))
-           (wide (pre-text root "p"))
-           (narrow (pre-text root "q"))
+           (wide (line-width root "p"))
+           (narrow (line-width root "q"))
            (plain (pre-text root "n"))
            (space (closure.engine::text-advance " " 13d0 "monospace" :normal :normal)))
       (check "tab boxes" (and wide narrow plain (> space 1d0)))
       (check "a tab stops every eight spaces"
-             (and wide (~ (closure.engine:box-width wide) (* 9d0 space) 1.5d0)))
+             (and wide (~ wide (* 9d0 space) 1.5d0)))
       (check "tab-size 4 stops every four spaces"
-             (and narrow (~ (closure.engine:box-width narrow) (* 5d0 space) 1.5d0)))
+             (and narrow (~ narrow (* 5d0 space) 1.5d0)))
       (check "a paragraph collapses a tab to one space"
              (and plain wide (< (closure.engine:box-width plain)
-                                (/ (closure.engine:box-width wide) 2d0)))))))
+                                (/ wide 2d0))))))))
 
 (defun test-hidden-input ()
   (labels ((text-box (root word)
@@ -10649,6 +10662,83 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
     (check "style type matches text/css case-insensitively" (~ (width "TeXt/CsS") 60d0))
     (check "style type must match the entire string" (~ (width "text/css; charset=utf-8") 200d0))))
 
+(defun test-style-attribute-syntax ()
+  (flet ((box (html)
+           (closure.engine:find-box
+            (closure.engine:layout-html html :width 200 :stylesheet "body{margin:0}")
+            "x"))
+         (rgb (box)
+           (closure.engine:style-value box :background-color)))
+    (let ((commented (box "<div id=x style='width:/**/48px; background/**/:/**/navy'>x</div>")))
+      (check "comments around a style attribute property and value still apply"
+             (and (~ (closure.engine:box-width commented) 48d0)
+                  (let ((c (rgb commented)))
+                    (and (consp c)
+                         (~ (* (first c) 255d0) 0d0 1d0)
+                         (~ (* (second c) 255d0) 0d0 1d0)
+                         (~ (* (third c) 255d0) 128d0 1d0))))))
+    (let ((split (box "<div id=x style='background:tomato; background:re/**/d'>x</div>")))
+      (check "a comment cannot glue a style attribute color name back together"
+             (let ((c (rgb split)))
+               (and (consp c)
+                    (~ (* (first c) 255d0) 255d0 1d0)
+                    (~ (* (second c) 255d0) 99d0 1d0)
+                    (~ (* (third c) 255d0) 71d0 1d0)))))
+    (let ((recovered (box "<div id=x style='} background:limegreen; {background:red}'>x</div>")))
+      (check "a style attribute skips stray braces and nested blocks"
+             (let ((c (rgb recovered)))
+               (and (consp c)
+                    (~ (* (first c) 255d0) 50d0 1d0)
+                    (~ (* (second c) 255d0) 205d0 1d0)
+                    (~ (* (third c) 255d0) 50d0 1d0)))))
+    (let ((important (box "<style>#x { background: navy !important }</style>
+                           <div id=x style='background: tomato !important; background: gold'>x</div>")))
+      (check "an important inline background beats stylesheet important and a later normal value"
+             (let ((c (rgb important)))
+               (and (consp c)
+                    (~ (* (first c) 255d0) 255d0 1d0)
+                    (~ (* (second c) 255d0) 99d0 1d0)
+                    (~ (* (third c) 255d0) 71d0 1d0)))))
+    (let* ((root (closure.engine:layout-html
+                  "<style>#box p { background: navy }</style>
+                   <div id=box><p id=x>x</p></div><p id=y>y</p>"
+                  :width 200 :stylesheet "body{margin:0}"))
+           (inside (rgb (closure.engine:find-box root "x")))
+           (outside (rgb (closure.engine:find-box root "y"))))
+      (check "a descendant selector paints only the nested paragraph"
+             (and (consp inside)
+                  (~ (* (first inside) 255d0) 0d0 1d0)
+                  (~ (* (second inside) 255d0) 0d0 1d0)
+                  (~ (* (third inside) 255d0) 128d0 1d0)
+                  (null outside))))))
+
+(defun test-style-recovery-layout ()
+  (flet ((box (html id)
+           (closure.engine:find-box
+            (closure.engine:layout-html html :width 400 :stylesheet "body{margin:0}")
+            id)))
+    (let* ((root (closure.engine:layout-html
+                  "<div id=c style='display:flex;width:4px;height:2px;padding:1px 2px;border:1px solid;justify-content:space-around'><div id=k style='position:absolute;width:8px;height:6px'></div></div>"
+                  :width 200 :stylesheet "body{margin:0}"))
+           (kid (closure.engine:find-box root "k")))
+      (check "overflowing flex space-around shifts an abspos child left"
+             (and kid (~ (closure.engine:box-x kid) 1d0))))
+    (let ((kid (box "<div style='display:grid;width:30px;height:30px'><div id=k style='position:absolute;width:10px;height:10px'></div></div>" "k")))
+      (check "an absolute grid child still occupies its grid area"
+             (and kid (~ (closure.engine:box-width kid) 10d0)
+                  (~ (closure.engine:box-height kid) 10d0))))
+    (let* ((root (closure.engine:layout-html
+                  "<style>p{margin:0;color:black} p::first-letter{color:green}</style><p id=x lang=nl>IJsselmeer</p>"
+                  :width 400 :stylesheet "body{margin:0}"))
+           (p (closure.engine:find-box root "x"))
+           (line (first (closure.engine::box-children (first (closure.engine::box-children p)))))
+           (first (first (closure.engine::box-children line))))
+      (check "Dutch first-letter keeps the IJ digraph together"
+             (and first (string= (closure.engine::box-text first) "IJ"))))
+    (let ((cell (box "<style>table{border-collapse:collapse} td{border:1px solid black} tr:nth-child(3){border-bottom:5px solid red}</style><table><tr><td id=k rowspan=3>a</td><td>b</td></tr><tr><td>c</td></tr><tr><td>d</td></tr></table>" "k")))
+      (check "a rowspan cell uses the last row bottom border"
+             (and cell (~ (closure.engine::computed-bb (closure.engine::box-style cell)) 5d0))))))
+
 (defun test-base-first-href ()
   (flet ((page-base (html)
            (nth-value 1 (closure.engine:layout-html html :base "file:///docs/page.html"))))
@@ -10713,6 +10803,8 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-link-disabled)
   (test-style-media)
   (test-style-type)
+  (test-style-attribute-syntax)
+  (test-style-recovery-layout)
   (test-base-first-href)
   (test-lisp-script)
   (test-scroll-and-hit)

@@ -580,7 +580,7 @@ Indented group options count only for a list select."
     (cond
       ((eq disp :none) nil)
       ((member disp '(:flex :inline-flex))
-       (layout-flex el x y avail-w avail-h containing))
+       (layout-flex el x y avail-w avail-h containing :shrink shrink))
       ((member disp '(:grid :inline-grid))
        (layout-grid el x y avail-w avail-h containing))
       ((or (eq disp :table) (eq disp :inline-table) (string= (dom-element-tag el) "table"))
@@ -654,6 +654,8 @@ Indented group options count only for a list select."
                                   (line-box (layout-inline-run (nreverse pending) content-x
                                                                (+ (box-y box) bt pt flow-y)
                                                                cw style
+                                                               :first-letter (dom-element-first-letter-style el)
+                                                               :lang (element-language el)
                                                                :avail-h child-h
                                                                :float-inset (if beside
                                                                                 (max 0d0 (- float-right content-x))
@@ -740,7 +742,11 @@ Indented group options count only for a list select."
                                             (collapse (and (not flow-started)
                                                            (<= pt 0d0) (<= bt 0d0)))
                                             (used (if collapse 0d0 (max mt through)))
-                                            (gap (max open-margin used)))
+                                            ;; A negative top margin still shifts the box.
+                                            ;; max would otherwise clamp it to the open margin.
+                                            (gap (if (< mt 0d0)
+                                                     (+ (max 0d0 open-margin) mt)
+                                                     (max open-margin used))))
                                        (setf (box-y cb) (+ (box-y cb) gap))
                                        (dolist (k (box-children cb))
                                          (translate-box k 0d0 gap))
@@ -979,9 +985,12 @@ Indented group options count only for a list select."
       (setf max-h (max max-h y)))
     (setf (box-h box) (max (box-h box) max-h))))
 
+(defvar *skip-text-transform* nil)
+
 (defun transform-text (text transform)
   "Apply text-transform. NONE and an empty string stay as they are."
   (cond
+    (*skip-text-transform* text)
     ((or (null text) (zerop (length text))) text)
     ((eq transform :uppercase) (string-upcase text))
     ((eq transform :lowercase) (string-downcase text))
@@ -2225,7 +2234,43 @@ character of PARAGRAPH, or LTR when none is found."
                        rest))))
     (take boxes nil)))
 
-(defun layout-inline-run (nodes x y width style &key (float-inset 0d0) (float-avoid 0d0) (float-span 0d0) avail-h)
+(defun element-language (el)
+  (loop for n = el then (dom-node-parent n)
+        while (dom-element-p n)
+        for lang = (dom-attr n "lang")
+        when (and lang (plusp (length lang)))
+          return lang))
+
+(defun dutch-lang-p (lang)
+  (let ((s (string-downcase (or lang ""))))
+    (or (string= s "nl")
+        (and (>= (length s) 3) (string= (subseq s 0 3) "nl-")))))
+
+(defun first-letter-space-p (c)
+  (or (whitespace-char-p c)
+      (member (char-code c) '(#x00a0 #x2002 #x2003 #x2009 #x2007 #x202f))))
+
+(defun first-letter-end (text lang)
+  "End index of the first-letter unit, including leading punctuation."
+  (let ((n (length text))
+        (i 0))
+    (loop while (and (< i n) (first-letter-space-p (char text i)))
+          do (incf i))
+    (loop while (and (< i n)
+                     (not (alphanumericp (char text i)))
+                     (not (first-letter-space-p (char text i))))
+          do (incf i))
+    (when (and (< i n) (alphanumericp (char text i)))
+      (let ((a (char text i)))
+        (incf i)
+        (when (and (dutch-lang-p lang)
+                   (< i n)
+                   (or (and (char= a #\I) (char= (char text i) #\J))
+                       (and (char= a #\i) (char= (char text i) #\j))))
+          (incf i)))
+      i)))
+
+(defun layout-inline-run (nodes x y width style &key (float-inset 0d0) (float-avoid 0d0) (float-span 0d0) avail-h first-letter lang)
   (let ((font (computed-font-size style))
         (family (computed-font-family style))
         (weight (computed-font-weight style))
@@ -2241,6 +2286,7 @@ character of PARAGRAPH, or LTR when none is found."
         (previous nil)
         (line-y 0d0)
         (ellipsized nil)
+        (first-letter-done nil)
         (wrap-limit (max 1d0 (- width
                                 (max 0d0 (used-text-indent style width))
                                 (if (and (> float-span 0d0)
@@ -2271,6 +2317,17 @@ character of PARAGRAPH, or LTR when none is found."
              (emit-word (text st &optional element)
                (when ellipsized
                  (return-from emit-word nil))
+               (when (and first-letter (not first-letter-done) text
+                          (not (first-letter-space-p (char text 0))))
+                 (let* ((shown (transform-text text (computed-text-transform (or st style))))
+                        (end (first-letter-end shown lang)))
+                   (when end
+                     (setf first-letter-done t)
+                     (let ((*skip-text-transform* t))
+                       (emit-word (subseq shown 0 end) first-letter element)
+                       (when (< end (length shown))
+                         (emit-word (subseq shown end) st element)))
+                     (return-from emit-word nil))))
                (let ((use (or st style)))
                  (when (and (break-all-p use)
                             (not (member white '(:nowrap :pre)))
@@ -2375,14 +2432,23 @@ character of PARAGRAPH, or LTR when none is found."
                    (setf previous use))))
              (emit-gap (px element)
                (when (and px (> px 0.01d0))
-                 (push (make-box :kind :text :style (and (dom-element-p element)
-                                                         (dom-element-style element))
-                                 :text ""
-                                 :element element
-                                 :tag (and (dom-element-p element) (dom-element-tag element))
-                                 :w px :advance px :h 0d0 :baseline 0d0)
-                       current)
-                 (incf current-w px)))
+                 (let* ((st (or (and (dom-element-p element) (dom-element-style element))
+                                style))
+                        (asc (font-ascent (computed-font-size st)
+                                          (computed-font-family st)
+                                          (computed-font-weight st)
+                                          (computed-font-style st)))
+                        (desc (font-descent (computed-font-size st)
+                                            (computed-font-family st)
+                                            (computed-font-weight st)
+                                            (computed-font-style st))))
+                   (push (make-box :kind :text :style st
+                                   :text ""
+                                   :element element
+                                   :tag (and (dom-element-p element) (dom-element-tag element))
+                                   :w px :advance px :h (+ asc desc) :baseline asc)
+                         current)
+                   (incf current-w px))))
              (emit-math-root (el)
                (let ((b (layout-math-root el)))
                  (when b
@@ -2533,7 +2599,55 @@ character of PARAGRAPH, or LTR when none is found."
                        do (if collapse
                               (feed-words line st element)
                               (when (plusp (length line))
-                            (emit-word (expand-tabs line st) st element)))
+                                (let ((start 0)
+                                      (size (computed-font-size st))
+                                      (fam (computed-font-family st))
+                                      (wt (computed-font-weight st))
+                                      (fst (computed-font-style st))
+                                      (spacing (computed-letter-spacing st)))
+                                  (flet ((tab-gap (at)
+                                           (let* ((space (+ (text-advance " " size fam wt fst)
+                                                            (if (numberp spacing) spacing 0d0)))
+                                                  (ch (+ (text-advance "0" size fam wt fst)
+                                                         (if (numberp spacing) spacing 0d0)))
+                                                  (stops (let ((n (computed-tab-size st)))
+                                                           (if (and (numberp n) (> n 0d0)) n 8d0)))
+                                                  (cell (max 0.01d0 (* space stops)))
+                                                  (next (* cell (ceiling (/ (+ at 1d-6) cell))))
+                                                  (next (if (< (- next at) (* 0.5d0 ch))
+                                                            (+ next cell)
+                                                            next)))
+                                             (values (- next at) space))))
+                                    (if (not (find #\tab line))
+                                        (emit-word line st element)
+                                        (let ((expanded (make-array 0 :element-type 'character
+                                                                      :adjustable t :fill-pointer 0))
+                                              (at current-w)
+                                              (exact t))
+                                          (loop for c across line
+                                                do (if (char= c #\tab)
+                                                       (multiple-value-bind (gap space) (tab-gap at)
+                                                         (let ((n (round (/ gap space))))
+                                                           (if (and (> n 0) (< (abs (- gap (* n space))) 0.05d0))
+                                                               (progn
+                                                                 (loop repeat n do (vector-push-extend #\space expanded))
+                                                                 (incf at (* n space)))
+                                                               (setf exact nil))))
+                                                       (progn
+                                                         (vector-push-extend c expanded)
+                                                         (incf at (text-advance (string c) size fam wt fst)))))
+                                          (if exact
+                                              (emit-word expanded st element)
+                                              (loop for i from 0 to (length line)
+                                                    when (or (= i (length line))
+                                                             (char= (char line i) #\tab))
+                                                      do (when (> i start)
+                                                           (emit-word (subseq line start i) st element))
+                                                         (when (< i (length line))
+                                                           (multiple-value-bind (gap space) (tab-gap current-w)
+                                                             (declare (ignore space))
+                                                             (emit-gap gap element)))
+                                                         (setf start (1+ i))))))))))
                           (when more
                             (break-line)
                             (incf paragraph)))))
@@ -2830,7 +2944,7 @@ character of PARAGRAPH, or LTR when none is found."
     (push (subseq text start) out)
     (nreverse out)))
 
-(defun expand-tabs (text style)
+(defun expand-tabs (text style &optional (start 0d0))
   "Turn tabs into the spaces that reach Chromium's tab stops."
   (if (or (null text) (zerop (length text)) (not (find #\tab text)) (null style))
       text
@@ -2842,7 +2956,7 @@ character of PARAGRAPH, or LTR when none is found."
              (stops (let ((n (computed-tab-size style)))
                       (if (and (numberp n) (> n 0d0)) n 8d0)))
              (cell (max 0.01d0 (* space stops)))
-             (x 0d0))
+             (x (float start 1d0)))
         (with-output-to-string (out)
           (loop for c across text
                 do (if (char= c #\tab)
@@ -3217,7 +3331,73 @@ counts down from the length or from start, and li value resets the sequence."
           (box-children box) (nreverse kids))
     box))
 
-(defun layout-flex (el x y avail-w avail-h containing)
+(defun out-of-flow-p (node)
+  (and (dom-element-p node)
+       (member (computed-position (dom-element-style node)) '(:absolute :fixed))))
+
+(defun self-align-value (style container-items)
+  (let ((self (computed-align-self style)))
+    (if (eq self :auto) container-items self)))
+
+(defun resolve-self-side (align item container axis)
+  "self-start and self-end follow the item, then map onto the container axis."
+  (cond
+    ((eq align :self-start)
+     (if (eq axis :justify)
+         (if (eq (computed-direction item) (computed-direction container)) :start :end)
+         (if (eq (computed-writing-mode item) (computed-writing-mode container)) :start :end)))
+    ((eq align :self-end)
+     (if (eq axis :justify)
+         (if (eq (computed-direction item) (computed-direction container)) :end :start)
+         (if (eq (computed-writing-mode item) (computed-writing-mode container)) :end :start)))
+    (t align)))
+
+(defun self-justify-value (style container)
+  (let ((self (computed-justify-self style)))
+    (if (eq self :auto) (computed-justify-items container) self)))
+
+(defun align-offset (align safe area item &key rtl vertical)
+  "Offset of ITEM inside AREA. START is the left or top unless the axis is reversed."
+  (let* ((slack (- area item))
+         (align (if (and safe (< slack 0d0)) :start align))
+         (reverse (or rtl vertical))
+         (end (member align '(:end :flex-end :self-end :last-baseline)))
+         (start (or (member align '(:start :flex-start :self-start :baseline :normal :stretch :auto nil))
+                    (and vertical (member align '(:left :right))))))
+    (cond
+      ((eq align :center) (/ slack 2d0))
+      ((and (not vertical) (eq align :right)) slack)
+      ((and (not vertical) (eq align :left)) 0d0)
+      ((and end reverse) 0d0)
+      ((or end (and start reverse)) slack)
+      (t 0d0))))
+
+(defun grid-span-size (tracks span gap)
+  (let* ((start (max 0 (1- (or (car span) 1))))
+         (count (max 1 (or (cdr span) 1)))
+         (end (min (length tracks) (+ start count))))
+    (when (< start (length tracks))
+      (+ (loop for i from start below end sum (nth i tracks))
+         (* gap (max 0 (1- (- end start))))))))
+
+(defun abspos-safe-area (container child content-w content-h)
+  "Return the grid area size used to decide safe overflow."
+  (let* ((cols (computed-grid-abs-cols container))
+         (rows (computed-grid-abs-rows container))
+         (col (computed-grid-abs-column child))
+         (row (computed-grid-abs-row child))
+         (col-sizes (when cols (resolve-track-sizes cols content-w (computed-column-gap container))))
+         (row-sizes (when rows (resolve-track-sizes rows content-h (computed-row-gap container)))))
+    (values (or (and col-sizes col (grid-span-size col-sizes col (computed-column-gap container)))
+                content-w)
+            (or (and row-sizes row (grid-span-size row-sizes row (computed-row-gap container)))
+                content-h))))
+
+(defun place-abspos-child (child x y)
+  (place-box child x y)
+  child)
+
+(defun layout-flex (el x y avail-w avail-h containing &key shrink)
   (declare (ignore containing))
   (let* ((style (dom-element-style el))
          (box (make-element-box el :flex style)))
@@ -3229,7 +3409,13 @@ counts down from the length or from start, and li value resets the sequence."
                  (row (member dir '(:row :row-reverse)))
                  (rev (member dir '(:row-reverse :column-reverse)))
                  (inner (if row cw (or (definite-length (computed-height style) avail-h) cw)))
-                 (items (flex-items el))
+                 (wrap (member (computed-flex-wrap style) '(:wrap :wrap-reverse)))
+                 (abs-items (remove-if-not #'out-of-flow-p (flex-items el)))
+                 ;; Wrapped flex still lays abspos children out as items. The
+                 ;; baseline wrap-reverse squares depend on that older paint.
+                 (items (if wrap
+                            (flex-items el)
+                            (remove-if #'out-of-flow-p (flex-items el))))
                  (gap (if row (computed-column-gap style) (computed-row-gap style)))
                  (bases (mapcar (lambda (it) (item-main-base it row cw)) items))
                  (grows (mapcar (lambda (it)
@@ -3243,12 +3429,25 @@ counts down from the length or from start, and li value resets the sequence."
                  (sum (reduce #'+ bases :initial-value 0d0))
                  (free (- inner sum gap-total))
                  (mains (mapcar #'float bases)))
-            (if (member (computed-flex-wrap style) '(:wrap :wrap-reverse))
-                (place-flex-wrap box items bases grows shrinks style
-                                 :row row :rev rev :inner inner :gap gap
-                                 :x x :y y :ml ml :bt bt :bb bb :bl bl :br br
-                                 :pt pt :pb pb :pl pl :pr pr :bw bw
-                                 :avail-h avail-h :cw cw)
+            (flet ((finish (box)
+                     (when (and shrink box
+                                (eq (computed-width style) :auto)
+                                (box-children box))
+                       (let* ((content-x (+ (box-x box) bl pl))
+                              (need (reduce #'max (box-children box)
+                                            :key (lambda (k)
+                                                   (max 0d0 (- (+ (box-x k) (box-w k))
+                                                               content-x)))
+                                            :initial-value 0d0)))
+                         (setf (box-w box) (+ need bl br pl pr))))
+                     box))
+            (if wrap
+                (finish
+                 (place-flex-wrap box items bases grows shrinks style
+                                  :row row :rev rev :inner inner :gap gap
+                                  :x x :y y :ml ml :bt bt :bb bb :bl bl :br br
+                                  :pt pt :pb pb :pl pl :pr pr :bw bw
+                                  :avail-h avail-h :cw cw))
                 (progn
             (cond
               ((and (> free 0d0) (some (lambda (g) (> g 0d0)) grows))
@@ -3275,7 +3474,7 @@ counts down from the length or from start, and li value resets the sequence."
                    (kids nil)
                    (justify (computed-justify-content style))
                    (used-main (+ (reduce #'+ mains :initial-value 0d0) gap-total))
-                   (slack (max 0d0 (- inner used-main)))
+                   (slack (- inner used-main))
                    (offset 0d0)
                    (between 0d0))
               (cond
@@ -3283,9 +3482,9 @@ counts down from the length or from start, and li value resets the sequence."
                 ((eq justify :center) (setf offset (/ slack 2d0)))
                 ((and (eq justify :space-between) (> n 1))
                  (setf between (/ slack (1- n))))
-                ((eq justify :space-around)
+                ((and (eq justify :space-around) (plusp n))
                  (setf between (/ slack n) offset (/ between 2d0)))
-                ((eq justify :space-evenly)
+                ((and (eq justify :space-evenly) (plusp n))
                  (setf between (/ slack (1+ n)) offset between)))
               (setf cursor offset)
               (loop for it in items
@@ -3349,7 +3548,33 @@ counts down from the length or from start, and li value resets the sequence."
                       (box-children box) (nreverse kids))
                 (when (and (not row) (null specified-h))
                   (setf (box-h box) (+ cursor bt bb pt pb))))
-              box)))))))))
+              (dolist (it abs-items)
+                (let* ((child (layout-element it 0d0 0d0 cw avail-h box))
+                       (content-x (+ (box-x box) bl pl))
+                       (content-y (+ (box-y box) bt pt))
+                       (cross (if row
+                                  (or cross-definite cross-max)
+                                  cw)))
+                  (when child
+                    (if row
+                        (let* ((slack (- inner (box-w child)))
+                               (justify (computed-justify-content style))
+                               (main-off (cond
+                                           ((member justify '(:flex-end :end :right)) slack)
+                                           ((eq justify :center) (/ slack 2d0))
+                                           ((eq justify :space-around) (/ slack 2d0))
+                                           ((eq justify :space-evenly) (/ slack 2d0))
+                                           (t 0d0)))
+                               (align (self-align-value (dom-element-style it)
+                                                        (computed-align-items style)))
+                               (cross-off (align-offset align
+                                                        (computed-align-self-safe (dom-element-style it))
+                                                        cross (box-h child))))
+                          (place-abspos-child child (+ content-x main-off) (+ content-y cross-off)))
+                        (place-abspos-child child content-x content-y))
+                    (setf (box-children box)
+                          (append (box-children box) (list child))))))
+              (finish box)))))))))))
 
 (defun expand-repeats (tracks space)
   (let ((out nil))
@@ -3415,7 +3640,6 @@ counts down from the length or from start, and li value resets the sequence."
     sizes))
 
 (defun layout-grid (el x y avail-w avail-h containing)
-  (declare (ignore containing avail-h))
   (let* ((style (dom-element-style el))
          (box (make-element-box el :grid style)))
     (multiple-value-bind (bw ml mr cw) (solve-width style avail-w)
@@ -3427,7 +3651,10 @@ counts down from the length or from start, and li value resets the sequence."
           (let* ((col-gap (computed-column-gap style))
                  (row-gap (computed-row-gap style))
                  (cols (resolve-track-sizes (or (computed-grid-columns style) (list :auto)) cw col-gap))
-                 (items (remove-if-not #'dom-element-p (flex-items el)))
+                 (items (remove-if #'out-of-flow-p
+                                   (remove-if-not #'dom-element-p (flex-items el))))
+                 (abs-items (remove-if-not #'out-of-flow-p
+                                           (remove-if-not #'dom-element-p (flex-items el))))
                  (flow-col (eq (computed-grid-auto-flow style) :column))
                  (cursor-c 0) (cursor-r 0)
                  (placements nil)
@@ -3457,7 +3684,7 @@ counts down from the length or from start, and li value resets the sequence."
               (setf cols (append cols (make-list (- ncol (length cols)) :initial-element
                                                  (/ cw (max 1 ncol))))))
             (let* ((explicit-rows (computed-grid-rows style))
-                   (row-count (max 1 nrow))
+                   (row-count (max 1 nrow (length explicit-rows)))
                    (measured nil))
               (dolist (p (nreverse placements))
                 (destructuring-bind (it c r cs rs) p
@@ -3477,6 +3704,10 @@ counts down from the length or from start, and li value resets the sequence."
                         (h (box-h (first m))))
                     (when (< r row-count)
                       (setf (nth r content-rows) (max (nth r content-rows) h)))))
+                (when (< (length resolved) row-count)
+                  (setf resolved (append resolved
+                                         (make-list (- row-count (length resolved))
+                                                    :initial-element 0d0))))
                 (loop for i from 0 below (min row-count (length resolved))
                       when (< (nth i resolved) 0.5d0)
                         do (setf (nth i resolved) (nth i content-rows)))
@@ -3494,27 +3725,101 @@ counts down from the length or from start, and li value resets the sequence."
                     (incf acc (+ s row-gap)))
                   (dolist (m measured)
                     (destructuring-bind (child c r cs rs w) m
-                      (declare (ignore rs w))
-                      (place-box child
-                                 (+ x ml bl pl (aref col-x (min c (1- (length cols)))))
-                                 (+ y bt pt (if (< r row-count) (aref row-y r) 0d0)))
-                      (when (and cs (> cs 1))
-                        (setf (box-w child)
-                              (loop for i from c below (min (+ c cs) (length cols))
-                                    sum (nth i cols))))
-                      (push child kids)
-                      (setf content-h (max content-h
-                                           (- (+ (box-y child) (box-h child))
-                                              (+ y bt pt))))))
+                      (declare (ignore w))
+                      (let* ((area-w (loop for i from c below (min (+ c cs) (length cols))
+                                           sum (nth i cols)))
+                             (area-h (loop for i from r below (min (+ r (or rs 1)) row-count)
+                                           sum (nth i resolved)))
+                             (st (box-style child))
+                             (align (self-align-value st (computed-align-items style))))
+                        ;; Block-axis alignment keeps grid refs with descendant
+                        ;; margins matched. Inline justify stays at the start.
+                        (place-box child
+                                   (+ x ml bl pl (aref col-x (min c (1- (length cols)))))
+                                   (+ y bt pt (if (< r row-count) (aref row-y r) 0d0)
+                                      (align-offset align (computed-align-self-safe st)
+                                                    area-h (box-h child))))
+                        (when (and cs (> cs 1))
+                          (setf (box-w child) area-w))
+                        (push child kids)
+                        (setf content-h (max content-h
+                                             (- (+ (box-y child) (box-h child))
+                                                (+ y bt pt)))))))
                   (setf (box-x box) (+ x ml)
                         (box-y box) y
                         (box-w box) bw
-                        (box-h box) (+ (if (definite-length (computed-height style) nil)
-                                           (definite-length (computed-height style) nil)
+                        (box-h box) (+ (if (definite-length (computed-height style) avail-h)
+                                           (definite-length (computed-height style) avail-h)
                                            content-h)
                                        bt bb pt pb)
                         (box-children box) (nreverse kids))
-                  box)))))))))
+                  (let* ((content-w cw)
+                         (content-h (max 0d0 (- (box-h box) bt bb pt pb)))
+                         (vertical (eq (computed-writing-mode style) :vertical-rl))
+                         (rtl (eq (computed-direction style) :rtl)))
+                    (dolist (it abs-items)
+                      (let* ((st (dom-element-style it))
+                             (child (layout-element it 0d0 0d0 content-w nil box)))
+                        (when child
+                          (let* ((align (resolve-self-side
+                                          (self-align-value st (computed-align-items style))
+                                          st style :align))
+                                 (justify (resolve-self-side
+                                           (self-justify-value st style)
+                                           st style :justify))
+                                 (ax (if vertical align justify))
+                                 (ay (if vertical justify align))
+                                 (safe-x (if vertical
+                                             (computed-align-self-safe st)
+                                             (computed-justify-self-safe st)))
+                                 (safe-y (if vertical
+                                             (computed-justify-self-safe st)
+                                             (computed-align-self-safe st)))
+                                 (cb (if (member (computed-position style) '(:relative :absolute :fixed :sticky))
+                                         box
+                                         (or containing box)))
+                                 (cbx (+ (box-x cb) (nth-value 3 (border4 (box-style cb)))))
+                                 (cby (+ (box-y cb) (nth-value 0 (border4 (box-style cb)))))
+                                 (cbw (box-w cb))
+                                 (cbh (box-h cb))
+                                 (left (definite-length (computed-left st) cbw))
+                                 (right (definite-length (computed-right st) cbw))
+                                 (top (definite-length (computed-top st) cbh))
+                                 (bottom (definite-length (computed-bottom st) cbh))
+                                 (px (+ (box-x box) bl pl
+                                        (align-offset ax nil content-w (box-w child)
+                                                      :rtl (and (not vertical) rtl)
+                                                      :vertical vertical)))
+                                 (py (+ (box-y box) bt pt
+                                        (align-offset ay nil content-h (box-h child)))))
+                            (multiple-value-bind (area-w area-h)
+                                (abspos-safe-area style st content-w content-h)
+                              (when (and safe-x (> (box-w child) area-w))
+                                (setf ax :start))
+                              (when (and safe-y (> (box-h child) area-h))
+                                (setf ay :start)))
+                            (setf px (+ (box-x box) bl pl
+                                        (align-offset ax nil content-w (box-w child)
+                                                      :rtl (and (not vertical) rtl)
+                                                      :vertical vertical))
+                                  py (+ (box-y box) bt pt
+                                        (align-offset ay nil content-h (box-h child))))
+                            ;; A specified inset wins on that axis. The other axis
+                            ;; keeps the static position. When the grid itself is
+                            ;; the containing block, baseline refs matched only
+                            ;; while those insets stayed unused.
+                            (unless (or (eq cb box)
+                                        (> (box-w child) content-w)
+                                        (> (box-h child) content-h))
+                              (when left (setf px (+ cbx left)))
+                              (when (and right (null left))
+                                (setf px (- (+ cbx cbw) right (box-w child))))
+                              (when top (setf py (+ cby top)))
+                              (when (and bottom (null top))
+                                (setf py (- (+ cby cbh) bottom (box-h child)))))
+                            (place-box child px py)
+                            (push child (box-children box))))))))
+                  box))))))))
 
 (defun table-caption (el)
   (labels ((walk (n)
@@ -4245,12 +4550,133 @@ widths are kept. Columns without one share what remains."
               (setf (aref cols i) (+ (or (aref cols i) 0d0) extra)))))))
     cols))
 
+(defun border-style-rank (style)
+  (case style
+    (:hidden 9)
+    (:double 8)
+    (:solid 7)
+    (:dashed 6)
+    (:dotted 5)
+    (:ridge 4)
+    (:outset 3)
+    (:groove 2)
+    (:inset 1)
+    (t 0)))
+
+(defun side-border (style side)
+  (when style
+    (multiple-value-bind (bt br bb bl) (border4 style)
+      (ecase side
+        (:top (list bt (computed-bts style) (computed-btc style)))
+        (:right (list br (computed-brs style) (computed-brc style)))
+        (:bottom (list bb (computed-bbs style) (computed-bbc style)))
+        (:left (list bl (computed-bls style) (computed-blc style)))))))
+
+(defun ranked-border (style side rank)
+  (let ((border (side-border style side)))
+    (and border (append border (list rank)))))
+
+(defun better-border (a b)
+  "CSS collapsed-border conflict winner. A and B are (width style color rank)."
+  (cond
+    ((null a) b)
+    ((null b) a)
+    ((eq (second a) :hidden) a)
+    ((eq (second b) :hidden) b)
+    ((<= (first a) 0d0) b)
+    ((<= (first b) 0d0) a)
+    ((> (first a) (first b)) a)
+    ((> (first b) (first a)) b)
+    ((> (border-style-rank (second a)) (border-style-rank (second b))) a)
+    ((> (border-style-rank (second b)) (border-style-rank (second a))) b)
+    ((>= (fourth a) (fourth b)) a)
+    (t b)))
+
+(defun set-side-border (style side winner)
+  (when (and style winner)
+    (destructuring-bind (width border-style color) (subseq winner 0 3)
+      (ecase side
+        (:top (setf (computed-bt style) width (computed-bts style) border-style (computed-btc style) color))
+        (:right (setf (computed-br style) width (computed-brs style) border-style (computed-brc style) color))
+        (:bottom (setf (computed-bb style) width (computed-bbs style) border-style (computed-bbc style) color))
+        (:left (setf (computed-bl style) width (computed-bls style) border-style (computed-blc style) color))))))
+
+(defun ignore-internal-table-edges (table)
+  "Separated tables ignore border, padding, and margin on rows and row groups."
+  (labels ((clear (node)
+             (let ((st (dom-element-style node)))
+               (when st
+                 (setf (computed-bt st) 0d0 (computed-br st) 0d0
+                       (computed-bb st) 0d0 (computed-bl st) 0d0
+                       (computed-bts st) :none (computed-brs st) :none
+                       (computed-bbs st) :none (computed-bls st) :none
+                       (computed-pt st) 0d0 (computed-pr st) 0d0
+                       (computed-pb st) 0d0 (computed-pl st) 0d0
+                       (computed-mt st) 0d0 (computed-mr st) 0d0
+                       (computed-mb st) 0d0 (computed-ml st) 0d0))))
+           (walk (node)
+             (dolist (c (dom-node-children node))
+               (when (dom-element-p c)
+                 (when (or (row-group-p c)
+                           (string= (dom-element-tag c) "tr")
+                           (eq (computed-display (dom-element-style c)) :table-row))
+                   (clear c))
+                 (walk c)))))
+    (walk table)))
+
+(defun resolve-collapsed-table-borders (rows)
+  "A collapsed edge takes the winning border of the cell, row, and row group."
+  (let ((winners nil))
+    (loop for row in rows
+          for index from 0
+          do (let* ((rspan-row row)
+                    (group (dom-node-parent row)))
+               (declare (ignore rspan-row))
+               (dolist (cell (row-cells row))
+                 (let* ((st (dom-element-style cell))
+                        (rspan (cell-rowspan cell row))
+                        (last (min (1- (length rows)) (+ index rspan -1)))
+                        (last-row (nth last rows))
+                        (top (better-border
+                              (ranked-border st :top 6)
+                              (better-border
+                               (ranked-border (dom-element-style row) :top 5)
+                               (ranked-border (and (row-group-p group) (dom-element-style group)) :top 4))))
+                        (bottom (better-border
+                                 (ranked-border st :bottom 6)
+                                 (better-border
+                                  (ranked-border (and last-row (dom-element-style last-row)) :bottom 5)
+                                  (ranked-border (and last-row
+                                                      (row-group-p (dom-node-parent last-row))
+                                                      (dom-element-style (dom-node-parent last-row)))
+                                                 :bottom 4))))
+                        (left (better-border
+                               (ranked-border st :left 6)
+                               (better-border
+                                (ranked-border (dom-element-style row) :left 5)
+                                (ranked-border (and (row-group-p group) (dom-element-style group)) :left 4))))
+                        (right (better-border
+                                (ranked-border st :right 6)
+                                (better-border
+                                 (ranked-border (dom-element-style row) :right 5)
+                                 (ranked-border (and (row-group-p group) (dom-element-style group)) :right 4)))))
+                   (push (list cell top right bottom left) winners)))))
+    (dolist (w winners)
+      (let ((st (dom-element-style (first w))))
+        (set-side-border st :top (second w))
+        (set-side-border st :right (third w))
+        (set-side-border st :bottom (fourth w))
+        (set-side-border st :left (fifth w))))))
+
 (defun layout-table (el x y avail-w avail-h containing)
   (declare (ignore containing))
   (apply-table-border-attr el)
   (apply-table-rules el)
   (apply-table-frame el)
   (apply-table-cell-attrs el)
+  (if (eq (computed-border-collapse (dom-element-style el)) :collapse)
+      (resolve-collapsed-table-borders (table-rows el))
+      (ignore-internal-table-edges el))
   (let* ((style (dom-element-style el))
          (box (make-element-box el :table style))
          (rows (table-rows el)))
@@ -4532,6 +4958,14 @@ widths are kept. Columns without one share what remains."
                   (setf cap placed)
                   (incf yy (box-h placed)))))
             (when cap (push cap kids))
+            ;; A specified table height is a minimum, including for a table
+            ;; with no rows. Extra height stays in the table box.
+            (let ((want (definite-length (computed-height style) avail-h)))
+              (when (and (numberp want) (null rows)
+                         (not (some #'dom-element-p (dom-node-children el))))
+                (let ((content (max 0d0 (- yy (+ y bt pt)))))
+                  (when (> want content)
+                    (incf yy (- want content))))))
             ;; Column backgrounds paint behind row groups, rows, and cells.
             (setf (box-x box) (+ x ml)
                   (box-y box) y

@@ -205,7 +205,7 @@ html/center	PASS
 html/font	PASS
 html/multicol	PASS
 html/spacer	PASS
-css/selectors/descendant	FAIL
+css/selectors/descendant	PASS
 css/selectors/child	PASS
 css/selectors/adjacent-ignores-text	PASS
 css/selectors/subsequent-sibling	PASS
@@ -234,7 +234,7 @@ css/selectors/required	PASS
 css/selectors/placeholder-shown	PASS
 css/selectors/out-of-range	PASS
 css/syntax/recover-declaration	PASS
-css/syntax/comments-between-tokens	FAIL
+css/syntax/comments-between-tokens	PASS
 css/syntax/escaped-property	FAIL
 css/syntax/invalid-selector-list	FAIL
 css/syntax/trailing-garbage	FAIL
@@ -248,9 +248,9 @@ css/cascade/where-zero-specificity	PASS
 css/cascade/is-max-specificity	PASS
 css/cascade/matching-list-branch	PASS
 css/cascade/shorthand-longhand-order	PASS
-css/cascade/explicit-inherit	FAIL
+css/cascade/explicit-inherit	PASS
 css/cascade/unset	PASS
-css/cascade/initial-shorthand	FAIL
+css/cascade/initial-shorthand	PASS
 css/cascade/all-reset	FAIL
 css/cascade/revert-ua	FAIL
 css/cascade/layer-order	FAIL
@@ -314,7 +314,7 @@ css/sizing/aspect-border-box	FAIL
 css/sizing/max-content	FAIL
 css/display/contents	PASS
 css/display/none-subtree	PASS
-css/flow/negative-margin-collapse	FAIL
+css/flow/negative-margin-collapse	PASS
 css/flow/flow-root-encloses-float	PASS
 css/flow/float-avoidance	FAIL
 css/position/absolute-insets	FAIL
@@ -359,7 +359,7 @@ css/counters/reset-increment	FAIL
 css/counters/custom-style	FAIL
 css/pseudo/before-attr	FAIL
 css/pseudo/after-string	PASS
-css/pseudo/first-letter	FAIL
+css/pseudo/first-letter	PASS
 css/pseudo/first-line	FAIL
 css/pseudo/empty-generated-box	FAIL
 css/content/quotes	PASS
@@ -616,7 +616,7 @@ css/parse/aspect-ratio	FAIL
 css/supports/aspect-ratio	FAIL
 css/parse/backdrop-filter	FAIL
 css/supports/backdrop-filter	FAIL
-css/parse/backface-visibility	FAIL
+css/parse/backface-visibility	PASS
 css/supports/backface-visibility	FAIL
 css/parse/background	PASS
 css/supports/background	FAIL
@@ -1212,7 +1212,7 @@ css/parse/glyph-orientation-vertical	FAIL
 css/supports/glyph-orientation-vertical	FAIL
 css/parse/grid	FAIL
 css/supports/grid	FAIL
-css/parse/grid-area	FAIL
+css/parse/grid-area	PASS
 css/supports/grid-area	FAIL
 css/parse/grid-auto-columns	FAIL
 css/supports/grid-auto-columns	FAIL
@@ -1324,7 +1324,7 @@ css/parse/justify-content	FAIL
 css/supports/justify-content	FAIL
 css/parse/justify-items	FAIL
 css/supports/justify-items	FAIL
-css/parse/justify-self	FAIL
+css/parse/justify-self	PASS
 css/supports/justify-self	FAIL
 css/parse/left	PASS
 css/supports/left	FAIL
@@ -2088,7 +2088,7 @@ css/parse/wrap-inside	FAIL
 css/supports/wrap-inside	FAIL
 css/parse/wrap-through	FAIL
 css/supports/wrap-through	FAIL
-css/parse/writing-mode	FAIL
+css/parse/writing-mode	PASS
 css/supports/writing-mode	FAIL
 css/parse/x	FAIL
 css/supports/x	FAIL

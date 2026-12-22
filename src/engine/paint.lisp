@@ -1961,10 +1961,20 @@ share a positioning area across the layer but are clipped to its cells."
           (paint-background-image cr box)
           (cairo-restore cr))))))
 
+(defun backface-hidden-p (box)
+  (let ((style (box-style box)))
+    (and style
+         (eq (style-value style :backface-visibility) :hidden)
+         (some (lambda (op)
+                 (and (eq (car op) :rotatex)
+                      (oddp (round (/ (abs (second op)) 180d0)))))
+               (computed-transform style)))))
+
 (defun paint-box (cr box &optional (scroll-y 0d0))
   (when (and box (or (null (box-style box))
                      (not (member (computed-visibility (box-style box))
-                                  '(:hidden :collapse)))))
+                                  '(:hidden :collapse))))
+             (not (backface-hidden-p box)))
     (let ((sticky (or (box-sticky-top box) 0d0))
           (dy 0d0))
       (when (and (box-sticky-top box) (box-style box)
@@ -1991,8 +2001,19 @@ share a positioning area across the layer but are clipped to its cells."
                 (multiple-value-bind (x y w h) (background-clip-rect box)
                   (when (and (> w 0d0) (> h 0d0))
                     (set-color cr (color-or (computed-background bg) bg))
-                    (rounded-rect cr x y w h
-                                  (or (and (box-style box) (computed-radius (box-style box))) 0d0))
+                    ;; Cover the parent fringe. Cairo's antialiased fill leaves
+                    ;; the destination visible where two equal edges overlap.
+                    ;; Column and row layers stay on the cell edges.
+                    (if (or (member (box-kind box) '(:table-column :table-row :table-row-group))
+                            (member (box-tag box) '("td" "th") :test #'string=))
+                        (rounded-rect cr x y w h
+                                      (or (and (box-style box) (computed-radius (box-style box))) 0d0))
+                        (let* ((x0 (ffloor x))
+                               (y0 (ffloor y))
+                               (x1 (fceiling (+ x w)))
+                               (y1 (fceiling (+ y h))))
+                          (rounded-rect cr x0 y0 (- x1 x0) (- y1 y0)
+                                        (or (and (box-style box) (computed-radius (box-style box))) 0d0))))
                     (cairo-fill cr)))))
             (paint-background-gradient cr box)
             (paint-inset-shadow cr box)

@@ -698,7 +698,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/wpt/dom/elements/global-attributes/dir_auto-isolate.html`: Isolate dir=auto so surrounding text can reorder
 - `html/wpt/dom/elements/global-attributes/dir_auto-pre-N-between-Rs.html`: Resolve pre dir=auto direction separately in each paragraph
 - `html/wpt/dom/elements/global-attributes/dir_auto-textarea-N-between-Rs.html`: Paint textarea dir=auto paragraphs with independent bidi direction
+- `html/wpt/dom/elements/global-attributes/style-01.html`: Apply style attribute rules and descendant selectors
 
 ## Next
 
-1. `html/wpt/dom/elements/global-attributes/style-01.html`
+1. `html/wpt/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-001a.html`

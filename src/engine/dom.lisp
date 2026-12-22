@@ -18,6 +18,7 @@
   style
   before-style
   after-style
+  first-letter-style
   shadow-root)
 
 (defstruct (dom-text (:include dom-node))
