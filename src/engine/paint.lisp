@@ -93,7 +93,8 @@ so the border stays at the fieldset's top edge."
 color. The top of that groove crosses the legend and stops behind it."
   (let ((st (box-style box)))
     (when (and st (string= (or (box-tag box) "") "fieldset")
-               (eq (computed-bts st) :groove))
+               (eq (computed-bts st) :groove)
+               (fieldset-legend box))
       (multiple-value-bind (bt br bb bl) (border4 st)
         (when (and (= bt 2d0) (= br 2d0) (= bb 2d0) (= bl 2d0))
           (let* ((c (color-or (computed-btc st) st))

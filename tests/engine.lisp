@@ -7263,6 +7263,22 @@ two</xmp><p id='n' style='width:40px'><nobr id='nb'>nobr text</nobr></p>"
         (check "overflow clips the fixed block to the filtered fieldset"
                (and (> r 240) (> g 240) (> b 240)))))))
 
+(defun test-fieldset-content-rtl ()
+  (let ((field-path "/tmp/closure-engine-fieldset-nolegend.png")
+        (div-path "/tmp/closure-engine-div-groove.png")
+        (style "margin:0;width:80px;height:24px;border:2px groove #808080;padding:0"))
+    (closure.engine:render-html
+     (format nil "<fieldset style='~A'></fieldset>" style)
+     :width 100 :height 40 :stylesheet "body{margin:0}" :output field-path)
+    (closure.engine:render-html
+     (format nil "<div style='~A'></div>" style)
+     :width 100 :height 40 :stylesheet "body{margin:0}" :output div-path)
+    (dolist (point '((4 0) (4 1) (4 25) (0 12) (81 12)))
+      (multiple-value-bind (fr fg fb) (png-rgb field-path (first point) (second point))
+        (multiple-value-bind (dr dg db) (png-rgb div-path (first point) (second point))
+          (check "a legend-less fieldset groove matches a div"
+                 (and (= fr dr) (= fg dg) (= fb db))))))))
+
 (defun test-margin-unit ()
   (let* ((root (closure.engine:layout-html
                 "<h2 id='h'>Heading</h2>"
@@ -12101,6 +12117,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-fieldset-border-radius-alpha)
   (test-all-initial-fieldset)
   (test-fieldset-containing-block)
+  (test-fieldset-content-rtl)
   (test-margin-unit)
   (test-smaller-headings)
   (test-br-and-center)
