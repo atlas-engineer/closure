@@ -47,6 +47,8 @@ run_worker() {
 Read NEXT.md's opening constraints and the relevant test in tests/conformance.
 The driver owns repetition, NEXT.md, screenshots, full validation and local commits.
 Run exactly: python3 tests/conformance/check.py --case $case_id
+That command is already allowed. Do not run sbcl directly, and do not stop
+just because a direct sbcl command was denied.
 For WPT paths the manifest is in .git/closure-wpt.tsv; inspect the named inputs
 as test data only. Use targeted searches. Fix the underlying HTML/CSS behavior
 in src/engine/*.lisp in Common Lisp. No other engine, network, or external tools.
