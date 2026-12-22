@@ -4531,6 +4531,50 @@ two</xmp><p id='n' style='width:40px'><nobr id='nb'>nobr text</nobr></p>"
       (declare (ignore g))
       (check "a checked radio is blue" (and (< r 40) (> b 200))))))
 
+(defun test-radio-group ()
+  (flet ((checked-p (root id)
+           (let ((box (closure.engine:find-box root id)))
+             (and box
+                  (closure.engine::dom-attr (closure.engine::box-element box) "checked")
+                  t))))
+    (let ((root (closure.engine:layout-html
+                 "<input id=a type=radio name=team checked>
+                  <input id=b type=Radio name=Team checked>
+                  <input id=c type=radio name='' checked>
+                  <input id=d type=radio name='' checked>
+                  <input id=e type=radio checked>
+                  <input id=f type=radio checked>
+                  <form id=one><input id=g type=radio name=team checked></form>
+                  <form id=two><input id=h type=radio name=team checked></form>
+                  <input id=i type=radio name=team form=one checked>
+                  <input id=j type=radio name=team form=two checked>
+                  <div id=slot></div>
+                  <input id=keep type=radio name=pick checked>
+                  <div id=after></div>
+                  <script>
+                    document.getElementById('slot').innerHTML =
+                      '<input id=early type=radio name=pick checked>';
+                    document.getElementById('after').innerHTML =
+                      '<input id=late type=radio name=pick checked>';
+                  </script>"
+                 :width 480 :height 240)))
+      (check "radios with different or empty names stay independently checked"
+             (and (checked-p root "a")
+                  (checked-p root "b")
+                  (checked-p root "c")
+                  (checked-p root "d")
+                  (checked-p root "e")
+                  (checked-p root "f")))
+      (check "a later radio associated by form wins inside that form only"
+             (and (not (checked-p root "g"))
+                  (not (checked-p root "h"))
+                  (checked-p root "i")
+                  (checked-p root "j")))
+      (check "a checked radio already in the group stays checked when another is inserted"
+             (and (checked-p root "keep")
+                  (not (checked-p root "early"))
+                  (not (checked-p root "late")))))))
+
 (defun test-select-arrow ()
   (let ((path "/tmp/closure-engine-select.png"))
     (closure.engine:render-html
@@ -9539,6 +9583,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-disabled-check)
   (test-checkbox-round)
   (test-radio-shape)
+  (test-radio-group)
   (test-check-paint)
   (test-select-arrow)
   (test-circle-marker)

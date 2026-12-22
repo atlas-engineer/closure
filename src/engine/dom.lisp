@@ -135,7 +135,10 @@
            ((member type '("checkbox" "radio") :test #'string=)
             (if (or (string= text "") (string-equal text "false") (string= text "off"))
                 (remove-dom-attr el "checked")
-                (set-dom-attr el "checked" "checked")))
+                (progn
+                  (set-dom-attr el "checked" "checked")
+                  (when (string= type "radio")
+                    (uncheck-radio-group-except el)))))
            (t (set-dom-attr el "value" text))))))
     text))
 
@@ -162,6 +165,89 @@
         while (dom-element-p n)
         when (string-equal (dom-element-tag n) "form")
           return n))
+
+(defun document-tree-root (node)
+  "The top of NODE's tree, usually the document."
+  (loop with current = node
+        while (and current (dom-node-parent current))
+        do (setf current (dom-node-parent current))
+        finally (return current)))
+
+(defun listed-form-owner (el)
+  "The form that owns EL. A form attribute wins over an ancestor form."
+  (when (dom-element-p el)
+    (let ((id (dom-attr el "form")))
+      (if id
+          (let ((owner (find-element-by-id (document-tree-root el) id)))
+            (and owner (string-equal (dom-element-tag owner) "form") owner))
+          (form-ancestor el)))))
+
+(defun radio-button-p (el)
+  (and (dom-element-p el)
+       (string= (dom-element-tag el) "input")
+       (string= (string-downcase (or (dom-attr el "type") "text")) "radio")))
+
+(defun radio-group-name (el)
+  "Nonempty name of a radio button, or NIL when EL is not in a group."
+  (let ((name (and (radio-button-p el) (dom-attr el "name"))))
+    (and name (plusp (length name)) name)))
+
+(defun same-radio-group-p (a b)
+  (let ((name (radio-group-name a)))
+    (and name
+         (equal name (radio-group-name b))
+         (eq (listed-form-owner a) (listed-form-owner b)))))
+
+(defun uncheck-radio-group-except (el)
+  "When EL is a checked named radio, uncheck every other member of its group."
+  (when (and (radio-group-name el) (dom-attr el "checked"))
+    (let ((root (document-tree-root el)))
+      (when root
+        (map-elements root
+                      (lambda (other)
+                        (when (and (not (eq other el))
+                                   (same-radio-group-p el other))
+                          (remove-dom-attr other "checked"))))))))
+
+(defun enforce-radio-groups (root)
+  "Keep the last checked radio in each name and form-owner group.
+Walking backward lets that last checked member uncheck the earlier ones."
+  (when root
+    (let ((radios nil))
+      (map-elements root (lambda (el)
+                           (when (radio-button-p el)
+                             (push el radios))))
+      (dolist (el radios)
+        (uncheck-radio-group-except el)))))
+
+(defun subtree-radios (nodes)
+  (let ((radios nil))
+    (labels ((walk (node)
+               (when (dom-element-p node)
+                 (when (radio-button-p node)
+                   (push node radios))
+                 (dolist (child (dom-node-children node))
+                   (walk child)))))
+      (dolist (node nodes)
+        (walk node)))
+    (nreverse radios)))
+
+(defun enforce-inserted-radio-groups (root inserted)
+  "A radio already checked in the document stays checked.
+Among newly inserted radios, the last checked member of a free group wins."
+  (let ((fresh (subtree-radios inserted)))
+    (dolist (el fresh)
+      (when (and (radio-group-name el) (dom-attr el "checked"))
+        (let ((held nil))
+          (map-elements root
+                        (lambda (other)
+                          (when (and (not (member other fresh))
+                                     (same-radio-group-p el other)
+                                     (dom-attr other "checked"))
+                            (setf held t))))
+          (if held
+              (remove-dom-attr el "checked")
+              (uncheck-radio-group-except el)))))))
 
 (defun submit-control-p (el)
   (and (dom-element-p el)
@@ -366,6 +452,7 @@
     (dolist (c (dom-node-children doc))
       (drop-isindex-forms c))
     (enforce-details-groups doc)
+    (enforce-radio-groups doc)
     doc))
 
 (defun document-title-text (doc)
@@ -438,6 +525,7 @@
     (setf (dom-node-children el) (nreverse kids))
     (when (find-element el "details")
       (enforce-details-groups el))
+    (enforce-inserted-radio-groups (document-tree-root el) kids)
     html))
 
 (defun import-document-child (node parent)

@@ -131,7 +131,7 @@ html/input/url	PASS
 html/input/email	PASS
 html/input/submit	PASS
 html/input/reset	PASS
-html/input/radio-group	FAIL
+html/input/radio-group	PASS
 html/input/value-and-size-text	PASS
 html/input/value-and-size-search	PASS
 html/input/value-and-size-tel	PASS

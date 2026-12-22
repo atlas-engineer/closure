@@ -664,7 +664,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/input/tel`: Strip carriage returns and newlines from telephone input values
 - `html/input/url`: Strip line breaks and trim surrounding ASCII whitespace from URL input values
 - `html/input/email`: Sanitize email input values and trim individual addresses in multiple fields
+- `html/input/radio-group`: Keep only the last checked radio in each name and form group.
 
 ## Next
 
-1. `html/input/radio-group`
+1. `html/input/number`
