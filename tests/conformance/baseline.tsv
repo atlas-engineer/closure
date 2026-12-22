@@ -167,7 +167,7 @@ html/select/selection	PASS
 html/option/label	PASS
 html/optgroup	PASS
 html/optgroup/disabled	PASS
-html/selectedcontent	FAIL
+html/selectedcontent	PASS
 html/textarea/rows-cols	PASS
 html/textarea/value	PASS
 html/datalist	PASS

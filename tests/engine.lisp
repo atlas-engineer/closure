@@ -5427,6 +5427,26 @@ two</xmp><p id='n' style='width:40px'><nobr id='nb'>nobr text</nobr></p>"
                          (~ (* (second color) 255d0) 20d0 0.5d0)
                          (~ (* (third color) 255d0) 30d0 0.5d0))))))))
 
+(defun test-selectedcontent ()
+  (let* ((root (closure.engine:layout-html
+                "<select id='s'><button><selectedcontent id='c'></selectedcontent></button>
+                 <option>one</option><option selected><span>two</span></option></select>
+                 <div id='out'></div>
+                 <script>document.getElementById('out').textContent =
+                   document.getElementById('c').textContent</script>"
+                :width 320 :height 80
+                :stylesheet "body{margin:0}select{appearance:base-select}"))
+         (out (closure.engine::box-element (closure.engine:find-box root "out")))
+         (select (closure.engine::box-element (closure.engine:find-box root "s")))
+         (host (and select (closure.engine::select-selectedcontent select))))
+    (check "selectedcontent clones the chosen option subtree"
+           (and host (equal "two" (closure.engine::dom-text-content host))))
+    (check "a script can read the cloned selectedcontent text"
+           (and out (equal "two" (closure.engine::dom-text-content out))))
+    (closure.engine::set-form-control-value select "one")
+    (check "changing the select refreshes selectedcontent"
+           (and host (equal "one" (closure.engine::dom-text-content host))))))
+
 (defun test-option-label ()
   (let* ((labeled (closure.engine:layout-html
                    "<select id='s'><option value='v' label='Shown'>ignored</option></select>"
@@ -10401,6 +10421,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-select-list)
   (test-select-last-selected)
   (test-optgroup-disabled)
+  (test-selectedcontent)
   (test-option-label)
   (test-button-label)
   (test-math-operator)

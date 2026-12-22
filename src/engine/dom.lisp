@@ -515,7 +515,8 @@ otherwise is empty."
          (if (or (string= text (dom-text-content o))
                  (and (dom-attr o "value") (string= text (dom-attr o "value"))))
              (set-dom-attr o "selected" "selected")
-             (remove-dom-attr o "selected"))))
+             (remove-dom-attr o "selected")))
+       (update-selectedcontent el))
       ((string= tag "input")
        (let ((type (string-downcase (or (dom-attr el "type") "text"))))
          (cond
@@ -1417,6 +1418,49 @@ When nothing is selected, a single-select uses the first option that is not disa
           (unless (dom-attr select "multiple")
             (find-if-not #'option-disabled-p opts))))))
 
+(defun clone-dom-node (node parent)
+  "Deep-copy NODE under PARENT. Styles are left unset for the next cascade."
+  (cond
+    ((dom-text-p node)
+     (make-dom-text :parent parent :text (dom-text-text node)))
+    ((dom-element-p node)
+     (let ((el (make-dom-element
+                :parent parent
+                :tag (dom-element-tag node)
+                :id (dom-element-id node)
+                :classes (copy-list (dom-element-classes node))
+                :attrs (mapcar (lambda (pair) (cons (car pair) (cdr pair)))
+                               (dom-element-attrs node)))))
+       (setf (dom-node-children el)
+             (mapcar (lambda (child) (clone-dom-node child el))
+                     (dom-node-children node)))
+       el))))
+
+(defun select-selectedcontent (select)
+  "The selectedcontent descendant of SELECT, or NIL."
+  (and (dom-element-p select)
+       (string-equal (dom-element-tag select) "select")
+       (find-element select "selectedcontent")))
+
+(defun update-selectedcontent (select)
+  "Replace SELECT's selectedcontent children with a clone of the chosen option."
+  (let ((host (select-selectedcontent select)))
+    (when host
+      (let ((option (select-selected-option select)))
+        (setf (dom-node-children host)
+              (if option
+                  (mapcar (lambda (child) (clone-dom-node child host))
+                          (dom-node-children option))
+                  nil))))))
+
+(defun update-document-selectedcontent (root)
+  "Refresh every selectedcontent under ROOT."
+  (when root
+    (map-elements root
+                  (lambda (el)
+                    (when (string-equal (dom-element-tag el) "select")
+                      (update-selectedcontent el))))))
+
 (defun option-selected-p (option)
   "HTML selectedness: a single-select keeps only its chosen option selected."
   (and (dom-element-p option)
@@ -1664,6 +1708,7 @@ When nothing is selected, a single-select uses the first option that is not disa
       (drop-isindex-forms c))
     (enforce-details-groups doc)
     (enforce-radio-groups doc)
+    (update-document-selectedcontent doc)
     doc))
 
 (defun document-title-text (doc)
@@ -1801,6 +1846,7 @@ When nothing is selected, a single-select uses the first option that is not disa
     (when (find-element el "details")
       (enforce-details-groups el))
     (enforce-inserted-radio-groups (document-tree-root el) kids)
+    (update-document-selectedcontent (document-tree-root el))
     html))
 
 (defun import-document-child (node parent)
@@ -1854,3 +1900,33 @@ When nothing is selected, a single-select uses the first option that is not disa
         (if from-end
             (- (length sibs) pos)
             (1+ pos))))))
+
+;;; The 2024 html5lib port still drops button and selectedcontent inside select.
+;;; Current HTML parses those tags in the select, which customizable selects need.
+(defun select-phrasing-tag-p (name)
+  (member name '("button" "selectedcontent") :test #'string=))
+
+(defmethod html5-parser::%start-tag-other ((html5-parser::*phase* (eql :in-select)) token)
+  (let ((name (getf token :name)))
+    (if (select-phrasing-tag-p name)
+        (html5-parser::insert-element token)
+        (html5-parser::perror :unexpected-start-tag-in-select :name name)))
+  nil)
+
+(defmethod html5-parser::%end-tag-other ((html5-parser::*phase* (eql :in-select)) token)
+  (let ((name (getf token :name)))
+    (if (select-phrasing-tag-p name)
+        (html5-parser::with-slots (html5-parser::open-elements) html5-parser::*parser*
+          (loop for node = (html5-parser::last-open-element)
+                while node
+                for tag = (html5-parser::node-name node)
+                do (cond
+                     ((string= tag name)
+                      (html5-parser::pop-end html5-parser::open-elements)
+                      (return))
+                     ((string= tag "select")
+                      (return))
+                     (t
+                      (html5-parser::pop-end html5-parser::open-elements)))))
+        (html5-parser::perror :unexpected-end-tag-in-select :name name)))
+  nil)

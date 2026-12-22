@@ -685,7 +685,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/select/selection`: Show the last selected option in a single select
 - `html/option/label`: Paint an option's label attribute instead of its value or text
 - `html/optgroup/disabled`: Skip disabled optgroup options in select default selection
+- `html/selectedcontent`: Clone the selected option into selectedcontent
 
 ## Next
 
-1. `html/selectedcontent`
+1. `html/output`
