@@ -1387,6 +1387,13 @@ Return a matcher node, or NIL when PATTERN is not a valid Unicode pattern."
 (defun option-control-value (option)
   (or (dom-attr option "value") (dom-text-content option)))
 
+(defun option-label (option)
+  "The text an option shows. A nonempty label attribute wins over the option text."
+  (let ((label (dom-attr option "label")))
+    (if (and label (plusp (length label)))
+        label
+        (dom-text-content option))))
+
 (defun option-select (option)
   "The select that owns OPTION, including through an optgroup."
   (loop for node = (and (dom-element-p option) (dom-node-parent option))
@@ -1557,7 +1564,10 @@ Return a matcher node, or NIL when PATTERN is not a valid Unicode pattern."
                     '("checkbox" "radio") :test #'string=))
        "")
       ((string= tag "select")
-       (if (select-list-rows el) "" (form-control-value el)))
+       (if (select-list-rows el)
+           ""
+           (let ((hit (select-selected-option el)))
+             (if hit (option-label hit) ""))))
       ((string= tag "textarea")
        (if (placeholder-shown-p el)
            (dom-attr el "placeholder")

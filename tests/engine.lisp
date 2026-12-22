@@ -5372,6 +5372,36 @@ two</xmp><p id='n' style='width:40px'><nobr id='nb'>nobr text</nobr></p>"
                 (equal "Green" (closure.engine::control-label el))
                 (equal "Green" (closure.engine::form-control-value el))))))
 
+(defun test-option-label ()
+  (let* ((labeled (closure.engine:layout-html
+                   "<select id='s'><option value='v' label='Shown'>ignored</option></select>"
+                   :width 240 :height 40
+                   :stylesheet "body{margin:0}"))
+         (empty (closure.engine:layout-html
+                 "<select id='e'><option label=''>hidden</option></select>"
+                 :width 240 :height 40
+                 :stylesheet "body{margin:0}"))
+         (wide (closure.engine:layout-html
+                "<select id='w' size='2'><option label='Wide label'>x</option><option>y</option></select>"
+                :width 240 :height 80
+                :stylesheet "body{margin:0}"))
+         (plain (closure.engine:layout-html
+                 "<select id='p' size='2'><option>x</option><option>y</option></select>"
+                 :width 240 :height 80
+                 :stylesheet "body{margin:0}"))
+         (s (closure.engine::box-element (closure.engine:find-box labeled "s")))
+         (e (closure.engine::box-element (closure.engine:find-box empty "e"))))
+    (check "a dropdown paints the option label and keeps the option value"
+           (and s
+                (equal "Shown" (closure.engine::control-label s))
+                (equal "v" (closure.engine::form-control-value s))))
+    (check "an empty option label falls back to the option text"
+           (and e (equal "hidden" (closure.engine::control-label e))
+                (equal "hidden" (closure.engine::form-control-value e))))
+    (check "a list select widens to the option label"
+           (> (closure.engine:box-width (closure.engine:find-box wide "w"))
+              (closure.engine:box-width (closure.engine:find-box plain "p"))))))
+
 (defun test-button-label ()
   (let* ((path "/tmp/closure-engine-button-label.png")
          (root (closure.engine:render-html
@@ -10315,6 +10345,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-image-input)
   (test-select-list)
   (test-select-last-selected)
+  (test-option-label)
   (test-button-label)
   (test-math-operator)
   (test-math-script)

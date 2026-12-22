@@ -543,7 +543,7 @@ Indented group options count only for a list select."
                  (when (dom-element-p c)
                    (cond
                      ((string= (dom-element-tag c) "option")
-                      (consider (dom-text-content c)
+                      (consider (option-label c)
                                 (computed-font-weight style)
                                 (if (and indent-groups (grouped-option-p c)) 16d0 0d0)))
                      ((string= (dom-element-tag c) "optgroup")

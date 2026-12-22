@@ -1233,7 +1233,7 @@ It does not apply when borders are collapsed."
                                                        (control-disabled-p parent)))))
                                 (text (if (eq kind :label)
                                           (or (dom-attr node "label") "")
-                                          (dom-text-content node))))
+                                          (option-label node))))
                            (when (and (eq kind :option) (member node marked))
                              (fill-rect cr x y w rowh gray))
                            (select-cairo-font cr (cairo-family fam) (cairo-slant fst)

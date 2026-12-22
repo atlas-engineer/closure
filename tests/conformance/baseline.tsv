@@ -164,7 +164,7 @@ html/label/activation	PASS
 html/button	PASS
 html/select/size	PASS
 html/select/selection	PASS
-html/option/label	FAIL
+html/option/label	PASS
 html/optgroup	PASS
 html/optgroup/disabled	FAIL
 html/selectedcontent	FAIL
@@ -172,7 +172,7 @@ html/textarea/rows-cols	PASS
 html/textarea/value	PASS
 html/datalist	PASS
 html/output	FAIL
-html/select/value	FAIL
+html/select/value	PASS
 html/input/value-update	PASS
 html/progress	FAIL
 html/meter	FAIL

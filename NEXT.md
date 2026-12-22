@@ -683,7 +683,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/form/successful-controls`: Encode successful form controls with their submitted values
 - `html/label/activation`: Activate a label's control when the label is clicked
 - `html/select/selection`: Show the last selected option in a single select
+- `html/option/label`: Paint an option's label attribute instead of its value or text
 
 ## Next
 
-1. `html/option/label`
+1. `html/optgroup/disabled`
