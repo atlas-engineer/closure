@@ -403,7 +403,7 @@ css/paint/clip-path-inset	FAIL
 css/paint/filter-invert	FAIL
 css/paint/background-blend	FAIL
 css/transforms/percentage-translation	PASS
-css/transforms/origin	FAIL
+css/transforms/origin	PASS
 css/transforms/default-center	PASS
 css/transforms/function-order	FAIL
 css/transforms/quarter-turn	FAIL
@@ -1994,7 +1994,7 @@ css/parse/transform	PASS
 css/supports/transform	FAIL
 css/parse/transform-box	FAIL
 css/supports/transform-box	FAIL
-css/parse/transform-origin	FAIL
+css/parse/transform-origin	PASS
 css/supports/transform-origin	FAIL
 css/parse/transform-style	FAIL
 css/supports/transform-style	FAIL

@@ -656,6 +656,51 @@
       (push (format nil "~{~A~^ ~}" (nreverse current)) families))
     (nreverse families)))
 
+(defun transform-origin-component (tok)
+  "One transform-origin component: a keyword axis or a length."
+  (when tok
+    (cond
+      ((eq (tok-kind tok) :ident)
+       (let ((id (string-downcase (or (tok-text tok) ""))))
+         (cond ((string= id "left") (cons :x (cons :% 0d0)))
+               ((string= id "right") (cons :x (cons :% 100d0)))
+               ((string= id "top") (cons :y (cons :% 0d0)))
+               ((string= id "bottom") (cons :y (cons :% 100d0)))
+               ((string= id "center") (cons :center (cons :% 50d0))))))
+      (t
+       (let ((len (parse-length-tok tok)))
+         (when (and len (not (member len '(:auto :none :min-content :max-content :fit-content))))
+           (cons :length len)))))))
+
+(defun parse-transform-origin (tokens)
+  "Parse transform-origin into (:ORIGIN X Y). Percentages stay unresolved."
+  (let ((parts (mapcar #'transform-origin-component
+                       (remove-if (lambda (tk) (eq (tok-kind tk) :comma)) tokens))))
+    (when (and parts (every #'identity parts) (<= 1 (length parts) 3))
+      (let ((x (cons :% 50d0))
+            (y (cons :% 50d0))
+            (seen-x nil)
+            (seen-y nil)
+            (ok t))
+        (dolist (part parts)
+          (let ((kind (car part))
+                (value (cdr part)))
+            (cond
+              ((eq kind :x)
+               (if seen-x (setf ok nil) (setf x value seen-x t)))
+              ((eq kind :y)
+               (if seen-y (setf ok nil) (setf y value seen-y t)))
+              ((eq kind :center)
+               (cond ((not seen-x) (setf x value seen-x t))
+                     ((not seen-y) (setf y value seen-y t))
+                     (t (setf ok nil))))
+              ((eq kind :length)
+               (cond ((not seen-x) (setf x value seen-x t))
+                     ((not seen-y) (setf y value seen-y t))
+                     (t nil)))
+              (t (setf ok nil)))))
+        (when ok (list :origin x y))))))
+
 (defun parse-transform (tokens)
   (let ((ops nil))
     (loop while tokens do
@@ -1480,6 +1525,7 @@
       ((:box-shadow) (parse-box-shadow tokens))
       ((:text-shadow) (parse-box-shadow tokens))
       ((:transform) (let ((ops (parse-transform tokens))) (when ops ops)))
+      ((:transform-origin) (parse-transform-origin tokens))
       ((:content)
        (cond ((and tokens (eq (tok-kind (car tokens)) :ident)
                    (member (tok-text (car tokens)) '("none" "normal" "open-quote" "close-quote") :test #'string=))

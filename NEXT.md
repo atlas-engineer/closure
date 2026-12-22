@@ -727,7 +727,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/wpt/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-painting-order.html`: Preserve fieldset content margins below the legend
 - `html/wpt/rendering/non-replaced-elements/the-fieldset-and-legend-elements/grid-template-propagation.html`: Propagate a fieldset grid template so named areas size their items
 - `html/wpt/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-auto-margins.html`: Place legends with auto inline margins in the fieldset content box
+- `html/wpt/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-block-margins-2.html`: Honor legend block margins and rotate around transform-origin
 
 ## Next
 
-1. `html/wpt/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-block-margins-2.html`
+1. `html/wpt/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-block-margins.html`

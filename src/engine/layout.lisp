@@ -655,10 +655,73 @@ any specified opposite margin. Two auto margins split that space."
           (ml-auto free)
           (t mlv))))
 
+(defun legend-block-margin (value width)
+  "Used block-axis margin. Auto computes to zero."
+  (snap-used-margin (px value width)))
+
+(defun fieldset-legend-block-offsets (fieldset legend)
+  "Legend and top-border offsets from the fieldset layout top.
+A non-negative margin box that fits in the top border is centered on that
+border. A taller margin box places the legend after its top margin. The
+border then follows a tall legend, or the side of the margin box that has
+the larger margin. Negative margins can pull the legend or the border up,
+but the border stays at or below the layout top and the legend bottom stays
+at or below the bottom of the top border. A margin box that already fits
+inside the border ignores negative margins."
+  (let* ((st (box-style fieldset))
+         (lst (box-style legend))
+         (bt (if st (used-border-width (computed-bt st) (computed-bts st)) 0d0))
+         (h (box-h legend))
+         (width (box-w fieldset))
+         (mt (if lst (legend-block-margin (computed-mt lst) width) 0d0))
+         (mb (if lst (legend-block-margin (computed-mb lst) width) 0d0))
+         (mt0 (max mt 0d0))
+         (mb0 (max mb 0d0))
+         (span (+ mt0 h mb0)))
+    (if (<= span bt)
+        (values (+ (/ (- bt span) 2d0) mt0) 0d0)
+        (let ((legend-off mt0)
+              (border-off
+                (if (>= h bt)
+                    (+ mt0 (/ (- h bt) 2d0))
+                    (let ((extra (- span bt))
+                          (pull (+ mt0 mb0)))
+                      (if (plusp pull)
+                          (* extra (/ mt0 pull))
+                          0d0)))))
+          (when (< mt 0d0)
+            (incf legend-off mt)
+            (incf border-off mt))
+          (when (< mb 0d0)
+            (incf border-off mb))
+          (setf border-off (max 0d0 border-off))
+          ;; A negative margin can pull the legend up. Keep its bottom on the
+          ;; border. A short legend with a positive margin stays where the
+          ;; margin box places it, even when that leaves it above the border end.
+          (when (and (or (< mt 0d0) (< mb 0d0))
+                     (< (+ legend-off h) (+ border-off bt)))
+            (setf legend-off (- (+ border-off bt) h)))
+          (values legend-off border-off)))))
+
+(defun fieldset-legend-content-offset (fieldset legend)
+  "Offset from the fieldset layout top to the start of in-flow content.
+Content stays below the top border and its padding, and below the legend's
+margin box."
+  (multiple-value-bind (legend-off border-off)
+      (fieldset-legend-block-offsets fieldset legend)
+    (let* ((st (box-style fieldset))
+           (lst (box-style legend))
+           (bt (if st (used-border-width (computed-bt st) (computed-bts st)) 0d0))
+           (pt (if st (px (computed-pt st) (box-w fieldset)) 0d0))
+           (mb (if lst (legend-block-margin (computed-mb lst) (box-w fieldset)) 0d0)))
+      (max (+ border-off bt pt)
+           (+ legend-off (box-h legend) mb pt)))))
+
 (defun place-fieldset-legend (box)
   "Sit the legend on the fieldset's top border, then pad before the rest.
 When the top border is thicker than the legend, the legend is centered on
-that border. A relative legend keeps its inset after that placement.
+that border. Block margins move the legend and the border, and a relative
+legend keeps its inset after that placement.
 Auto inline margins place the legend in the fieldset content box.
 In-flow content keeps the margins it had below the legend, so a negative
 top margin can still overlap the legend."
@@ -666,14 +729,15 @@ top margin can still overlap the legend."
                          (box-children box))))
     (when legend
       (let* ((st (box-style box))
-             (pt (px (computed-pt st) (box-w box)))
              (pb (px (computed-pb st) (box-w box)))
-             (bt (used-border-width (computed-bt st) (computed-bts st)))
              (bb (used-border-width (computed-bb st) (computed-bbs st)))
              (top (box-y box))
-             (legend-drop (max 0d0 (/ (- bt (box-h legend)) 2d0)))
+             (legend-drop (nth-value 0 (fieldset-legend-block-offsets box legend)))
              (legend-flow-bottom (+ (box-y legend) (box-h legend)))
-             (yy (+ top (max (box-h legend) bt) pt)))
+             (mb (if (box-style legend)
+                     (legend-block-margin (computed-mb (box-style legend)) (box-w box))
+                     0d0))
+             (yy (+ top (fieldset-legend-content-offset box legend))))
         (let* ((bl (used-border-width (computed-bl st) (computed-bls st)))
                (br (used-border-width (computed-br st) (computed-brs st)))
                (pl (px (computed-pl st) (box-w box)))
@@ -736,7 +800,10 @@ top margin can still overlap the legend."
         ;; The legend has left the content flow and sits on the border.
         ;; Shift the rest by the same amount so each child's margin, including
         ;; a negative top margin, stays measured from the content edge.
-        (let ((delta (- yy legend-flow-bottom)))
+        ;; Flow layout drops a negative bottom margin, so the content edge
+        ;; after the legend uses the non-negative part of that margin.
+        (let ((delta (- yy (+ legend-flow-bottom
+                              (max mb (box-collapsed-bottom legend))))))
           (dolist (k (box-children box))
             (unless (or (eq k legend) (box-out-of-flow-p k))
               (translate-box k 0d0 delta)
@@ -1020,7 +1087,11 @@ the HTML align attribute."
                                                      (box-collapsed-bottom cb)))
                                             (through (box-collapsed-top cb))
                                             (collapse (and (not flow-started)
-                                                           (<= pt 0d0) (<= bt 0d0)))
+                                                           (<= pt 0d0) (<= bt 0d0)
+                                                           ;; Abspos and fixed boxes do not
+                                                           ;; collapse margins with children.
+                                                           (not (member (computed-position style)
+                                                                        '(:absolute :fixed)))))
                                             (used (if collapse 0d0 (max mt through)))
                                             ;; A negative top margin still shifts the box.
                                             ;; max would otherwise clamp it to the open margin.
@@ -3534,7 +3605,7 @@ counts down from the length or from start, and li value resets the sequence."
 (defun layout-absolute (el containing cx cy cw ch &optional static-y)
   "Place an absolute or fixed box. Insets resolve against the containing
 block's padding edge, not its border box."
-  (declare (ignore cx cy cw ch))
+  (declare (ignore cy cw ch))
   (let* ((style (dom-element-style el))
          (fixed (eq (computed-position style) :fixed))
          (fieldset (legend-fieldset-box el))
@@ -3570,7 +3641,9 @@ block's padding edge, not its border box."
                        (left cbw)
                        (t cbw))))
           (let ((b (layout-block el
-                                 (+ cbx (or left 0d0))
+                                 (cond (left (+ cbx left))
+                                       ((numberp cx) cx)
+                                       (t cbx))
                                  (if top (+ cby top) (or static-y cby))
                                  avail cbh containing)))
             (when (and b (string= (dom-element-tag el) "dialog"))
@@ -3594,6 +3667,9 @@ block's padding edge, not its border box."
             (when (and b top) (setf (box-y b) (+ cby top)))
             (when (and b bottom (null top))
               (setf (box-y b) (- (+ cby cbh bottom) (box-h b))))
+            ;; A static absolute box still keeps its margin-top.
+            (when (and b (null top))
+              (translate-box b 0d0 (px (computed-mt style) cbw)))
             b))))))
 
 (defun flex-items (el)

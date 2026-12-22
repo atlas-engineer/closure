@@ -7175,6 +7175,60 @@ two</xmp><p id='n' style='width:40px'><nobr id='nb'>nobr text</nobr></p>"
                    (+ (closure.engine:box-x fit-field) 4d0 20d0
                       (- 200d0 30d0 20d0)))))))
 
+(defun test-legend-block-margins ()
+  (let* ((html "<fieldset id='tall' style='margin:0;border:2px solid blue;border-top-width:12px;padding:4px;width:40px'>
+                  <legend id='tl' style='margin:0;margin-top:-30px;padding:0;width:10px;height:20px'></legend>
+                  <div id='tc' style='margin:0;height:10px'></div>
+                </fieldset>
+                <fieldset id='short' style='margin:0;border:2px solid blue;border-top-width:12px;padding:4px;width:40px'>
+                  <legend id='sl' style='margin:0;margin-bottom:10px;padding:0;width:10px;height:6px'></legend>
+                  <div id='sc' style='margin:0;height:10px'></div>
+                </fieldset>")
+         (root (closure.engine:layout-html html :width 200 :height 160
+                                          :stylesheet "body{margin:0}"))
+         (tall (closure.engine:find-box root "tall"))
+         (tall-legend (closure.engine:find-box root "tl"))
+         (tall-content (closure.engine:find-box root "tc"))
+         (short (closure.engine:find-box root "short"))
+         (short-legend (closure.engine:find-box root "sl"))
+         (short-content (closure.engine:find-box root "sc")))
+    (check "legend block-margin boxes" (and tall tall-legend tall-content short short-legend short-content))
+    (check "a negative legend margin-top stops when the legend meets the border bottom"
+           (and tall tall-legend
+                (~ (closure.engine:box-y tall-legend)
+                   (- (+ (closure.engine:box-y tall) 12d0) 20d0))))
+    (check "content stays below the border after a clamped negative legend margin"
+           (and tall tall-content
+                (~ (closure.engine:box-y tall-content)
+                   (+ (closure.engine:box-y tall) 12d0 4d0))))
+    (check "a short legend margin-bottom lifts the legend to the top of the border"
+           (and short short-legend
+                (~ (closure.engine:box-y short-legend) (closure.engine:box-y short))))
+    (check "a short legend margin-bottom pushes content below the margin box"
+           (and short short-content
+                (~ (closure.engine:box-y short-content)
+                   (+ (closure.engine:box-y short) 6d0 10d0 4d0)))))
+  (let* ((html "<div id='p' style='position:absolute;margin:0;padding:0;border:0;width:20px;height:12px'>
+                  <div id='c' style='margin:0;margin-top:3px;height:6px'></div>
+                </div>")
+         (root (closure.engine:layout-html html :width 80 :height 40
+                                          :stylesheet "body{margin:0}"))
+         (parent (closure.engine:find-box root "p"))
+         (child (closure.engine:find-box root "c")))
+    (check "an absolute box keeps a child's top margin"
+           (and parent child
+                (~ (closure.engine:box-y child)
+                   (+ (closure.engine:box-y parent) 3d0)))))
+  (let* ((html "<div id='box' style='margin:0;width:50px;height:50px;background:#0a0;transform:rotate(180deg);transform-origin:50% bottom'></div>")
+         (root (closure.engine:layout-html html :width 80 :height 80
+                                          :stylesheet "body{margin:0}"))
+         (box (closure.engine:find-box root "box"))
+         (origin (and box (closure.engine:style-value box :transform-origin))))
+    (check "transform-origin bottom resolves against the border box"
+           (and box origin (eq (car origin) :origin)
+                (~ (nth-value 1 (closure.engine::transform-origin-offset box))
+                   (+ (closure.engine:box-y box) 50d0))))))
+
 (defun test-fieldset-border-radius-alpha ()
   (let* ((html "<fieldset id='f' style='margin:0;padding:0;width:80px;height:40px;border:6px solid rgba(255,0,0,0.9);border-radius:12px;background:#008000'>
                   <legend id='l' style='margin:0;padding:0;width:24px;height:30px'></legend>
@@ -12217,6 +12271,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-fieldset-border-gap-margin)
   (test-fieldset-border-gap-relative)
   (test-legend-auto-margins)
+  (test-legend-block-margins)
   (test-fieldset-border-radius-alpha)
   (test-all-initial-fieldset)
   (test-fieldset-containing-block)

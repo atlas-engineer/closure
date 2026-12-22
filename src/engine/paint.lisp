@@ -39,13 +39,16 @@
   "A fieldset's top border crosses the middle of its legend, not the box top.
 Returns the border y, the legend x, and the legend width. The legend width is
 the gap in that border. A legend shorter than the border is centered on it,
-so the border stays at the fieldset's top edge."
+so the border stays at the fieldset's top edge. Block margins can move the
+legend and the border apart; a relative legend still carries the border."
   (when (> bt 0d0)
     (let ((legend (fieldset-legend box)))
       (when legend
-        (values (+ (box-y legend) (/ (- (box-h legend) bt) 2d0))
-                (box-x legend)
-                (box-w legend))))))
+        (multiple-value-bind (legend-off border-off)
+            (fieldset-legend-block-offsets box legend)
+          (values (+ (box-y legend) (- border-off legend-off))
+                  (box-x legend)
+                  (box-w legend)))))))
 
 (defun fill-rect-outside-legend (cr x y w h legend)
   "Fill a border rectangle, leaving out the legend border box."
@@ -1136,21 +1139,34 @@ Returns the lines and, for each line, the paragraph it came from."
              (stroke-line))
             (t (stroke-line)))))))
 
+(defun transform-origin-offset (box)
+  "Used transform origin in border-box coordinates. The default is the center."
+  (let* ((style (box-style box))
+         (origin (and style (style-value style :transform-origin)))
+         (w (box-w box))
+         (h (box-h box))
+         (x (if (and (consp origin) (eq (car origin) :origin))
+                (or (resolve-px (second origin) w) (/ w 2d0))
+                (/ w 2d0)))
+         (y (if (and (consp origin) (eq (car origin) :origin))
+                (or (resolve-px (third origin) h) (/ h 2d0))
+                (/ h 2d0))))
+    (values (+ (box-x box) x) (+ (box-y box) y))))
+
 (defun apply-transform (cr box)
-  (let ((ops (and (box-style box) (computed-transform (box-style box))))
-        (ox (+ (box-x box) (/ (box-w box) 2d0)))
-        (oy (+ (box-y box) (/ (box-h box) 2d0))))
+  (let ((ops (and (box-style box) (computed-transform (box-style box)))))
     (when ops
-      (cairo-translate cr ox oy)
-      (dolist (op ops)
-        (case (car op)
-          (:translate
-           (let ((tx (or (resolve-px (second op) (box-w box)) 0d0))
-                 (ty (or (resolve-px (third op) (box-h box)) 0d0)))
-             (cairo-translate cr tx ty)))
-          (:scale (cairo-scale cr (float (second op) 1d0) (float (third op) 1d0)))
-          (:rotate (cairo-rotate cr (float (second op) 1d0)))))
-      (cairo-translate cr (- ox) (- oy)))))
+      (multiple-value-bind (ox oy) (transform-origin-offset box)
+        (cairo-translate cr ox oy)
+        (dolist (op ops)
+          (case (car op)
+            (:translate
+             (let ((tx (or (resolve-px (second op) (box-w box)) 0d0))
+                   (ty (or (resolve-px (third op) (box-h box)) 0d0)))
+               (cairo-translate cr tx ty)))
+            (:scale (cairo-scale cr (float (second op) 1d0) (float (third op) 1d0)))
+            (:rotate (cairo-rotate cr (float (second op) 1d0)))))
+        (cairo-translate cr (- ox) (- oy))))))
 
 (defun used-background-color-clip (style)
   "The background color uses the clip of the bottom-most background image layer."
