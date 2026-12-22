@@ -350,7 +350,7 @@ css/grid/flow-column	FAIL
 css/multicol/forced-break	FAIL
 css/tables/css-table	PASS
 css/tables/fixed-column-precedence	PASS
-css/tables/rtl-columns	FAIL
+css/tables/rtl-columns	PASS
 css/tables/outer-spacing	PASS
 css/lists/alphabetic-rollover	PASS
 css/lists/roman-out-of-range	PASS

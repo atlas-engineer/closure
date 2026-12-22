@@ -11399,6 +11399,72 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
                      "x")
               20d0))))
 
+(defun test-table-direction ()
+  ;; HTML dir=rtl reverses columns. Unequal widths make the order visible.
+  ;; A cell's own direction does not change the table's column order.
+  ;; A rowspan stays in its logical column, which is the right edge in RTL.
+  (let* ((html "<table id='rtl' dir='rtl' style='border-collapse:separate;border-spacing:0'>
+                  <tr>
+                    <td id='wide' style='width:40px;height:10px;padding:0;border:0'></td>
+                    <td id='narrow' style='width:10px;height:10px;padding:0;border:0;direction:ltr'></td>
+                  </tr>
+                </table>
+                <table id='span' dir='rtl' style='border-collapse:separate;border-spacing:0'>
+                  <tr>
+                    <td id='hold' rowspan='2' style='width:30px;height:10px;padding:0;border:0'></td>
+                    <td id='side' style='width:12px;height:10px;padding:0;border:0'></td>
+                  </tr>
+                  <tr>
+                    <td id='under' style='width:12px;height:10px;padding:0;border:0'></td>
+                  </tr>
+                </table>
+                <table id='collapse' style='direction:rtl;border-collapse:collapse'>
+                  <tr>
+                    <td id='plain' style='width:20px;height:10px;padding:0;border:2px solid black'></td>
+                    <td id='edge' style='width:20px;height:10px;padding:0;border:2px solid black;border-left:5px solid green;border-right:5px solid blue'></td>
+                  </tr>
+                </table>
+                <table id='ltr' style='border-collapse:separate;border-spacing:0'>
+                  <tr>
+                    <td id='left' style='width:40px;height:10px;padding:0;border:0'></td>
+                    <td id='right' style='width:10px;height:10px;padding:0;border:0'></td>
+                  </tr>
+                </table>")
+         (root (closure.engine:layout-html html :width 240 :height 200
+                                          :stylesheet "body{margin:0}"))
+         (wide (closure.engine:find-box root "wide"))
+         (narrow (closure.engine:find-box root "narrow"))
+         (hold (closure.engine:find-box root "hold"))
+         (side (closure.engine:find-box root "side"))
+         (under (closure.engine:find-box root "under"))
+         (plain (closure.engine:find-box root "plain"))
+         (edge (closure.engine:find-box root "edge"))
+         (left (closure.engine:find-box root "left"))
+         (right (closure.engine:find-box root "right")))
+    (check "rtl table cells" (and wide narrow hold side under plain edge left right))
+    (check "dir=rtl puts the first column on the right"
+           (and wide narrow
+                (> (closure.engine:box-x wide) (closure.engine:box-x narrow))
+                (~ (closure.engine:box-width wide) 40d0)
+                (~ (closure.engine:box-width narrow) 10d0)))
+    (check "a cell direction does not restore ltr column order"
+           (and narrow wide
+                (< (closure.engine:box-x narrow) (closure.engine:box-x wide))))
+    (check "an rtl rowspan stays on the right"
+           (and hold side under
+                (> (closure.engine:box-x hold) (closure.engine:box-x side))
+                (~ (closure.engine:box-x under) (closure.engine:box-x side))))
+    (check "css direction rtl reverses collapsed columns"
+           (and plain edge
+                (> (closure.engine:box-x plain) (closure.engine:box-x edge))))
+    (check "rtl keeps a cell's physical left and right borders"
+           (and edge
+                (~ (closure.engine::computed-bl (closure.engine::box-style edge)) 5d0)
+                (~ (closure.engine::computed-br (closure.engine::box-style edge)) 5d0)))
+    (check "an ltr table still starts with the first column on the left"
+           (and left right
+                (< (closure.engine:box-x left) (closure.engine:box-x right))))))
+
 (defun run-tests ()
   (format t "~&Closure engine tests~%")
   (test-javascript)
@@ -11627,6 +11693,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-table-rules)
   (test-table-border-attr)
   (test-table-border-invalid)
+  (test-table-direction)
   (test-frameset)
   (test-embed-paint)
   (test-embed-size)

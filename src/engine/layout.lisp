@@ -4345,16 +4345,19 @@ outside the border box, so the box is content plus padding plus one border."
           (incf (box-y box) ht)
           (decf (box-h box) (+ ht hb)))))))
 
-(defun collapsed-shared-width (rows)
-  "The widest shared vertical border. Counted in both neighboring cells."
-  (let ((share 0d0))
+(defun collapsed-shared-width (rows &optional rtl)
+  "The widest shared vertical border. Counted in both neighboring cells.
+RTL tables meet on the opposite physical edges because columns run right to left."
+  (let ((share 0d0)
+        (prev-side (if rtl :left :right))
+        (cell-side (if rtl :right :left)))
     (dolist (row rows)
       (let ((prev nil))
         (dolist (cell (row-cells row))
           (when prev
             (setf share (max share
-                             (max (border-edge (dom-element-style prev) :right)
-                                  (border-edge (dom-element-style cell) :left)))))
+                             (max (border-edge (dom-element-style prev) prev-side)
+                                  (border-edge (dom-element-style cell) cell-side)))))
           (setf prev cell))))
     share))
 
@@ -5006,6 +5009,7 @@ widths are kept. Columns without one share what remains."
       (multiple-value-bind (bt br bb bl) (border4 style)
         (multiple-value-bind (pt pr pb pl) (pad4 style avail-w)
           (let* ((collapse (eq (computed-border-collapse style) :collapse))
+                 (rtl (eq (computed-direction style) :rtl))
                  (ncols (max 1 (reduce #'max rows :key #'row-column-count :initial-value 1)))
                  (space-x (if collapse 0d0 (computed-border-spacing-x style)))
                  (space-y (if collapse 0d0 (computed-border-spacing-y style)))
@@ -5059,7 +5063,7 @@ widths are kept. Columns without one share what remains."
                 (setf cw (min cw (max 0d0 cap-min
                                      (- (column-outer-width cols gap space-x)
                                         (if collapse
-                                            (* (collapsed-shared-width rows)
+                                            (* (collapsed-shared-width rows rtl)
                                                (max 0 (1- ncols)))
                                             0d0))))
                       bw (+ cw bl br pl pr)))))
@@ -5116,26 +5120,30 @@ widths are kept. Columns without one share what remains."
             (loop for row-tail on rows
                   for row = (car row-tail)
                   for next-row = (cadr row-tail)
-                  do (let ((xx (+ x ml bl pl (if (> space-x 0d0) space-x 0d0)))
+                  do (let* ((gap-x (if collapse 0d0
+                                       (if (> space-x 0d0) space-x gap)))
+                    ;; RTL tables put the first column on the right.
+                    (xx (if rtl
+                            (+ x ml bl pl cw (- (if (> space-x 0d0) space-x 0d0)))
+                            (+ x ml bl pl (if (> space-x 0d0) space-x 0d0))))
                     (col 0)
                     (rh 0d0)
                     (cells nil)
                     (prev nil))
                 (dolist (cell (row-cells row))
                   (loop while (and (< col ncols) (> (aref covered col) 0))
-                        do (incf xx (+ (aref cols col)
-                                       (column-gap-after col col-collapsed
-                                                         (if collapse 0d0
-                                                             (if (> space-x 0d0) space-x gap)))))
+                        do (let ((step (+ (aref cols col)
+                                          (column-gap-after col col-collapsed gap-x))))
+                             (if rtl (decf xx step) (incf xx step)))
                            (incf col))
                   (let* ((span (min (cell-colspan cell) (max 1 (- ncols col))))
                          (rspan (cell-rowspan cell row))
                          (slot (column-span-width cols col span gap))
-                         (cb (layout-element cell xx yy
-                                             (max (if (and (< col ncols) (aref col-collapsed col))
-                                                      0d0 1d0)
-                                                  slot)
-                                             nil nil)))
+                         (avail (max (if (and (< col ncols) (aref col-collapsed col))
+                                         0d0 1d0)
+                                     slot))
+                         (cb (layout-element cell (if rtl (- xx avail) xx) yy
+                                             avail nil nil)))
                     (when cb
                       (when (and (= span 1) (< col ncols) (aref col-collapsed col))
                         (setf (box-w cb) 0d0))
@@ -5144,9 +5152,14 @@ widths are kept. Columns without one share what remains."
                                            (aref col-collapsed col))))
                         (setf (box-w cb) slot))
                       (when (and collapse prev)
-                        (decf xx (max (border-edge (box-style prev) :right)
-                                      (border-edge (box-style cb) :left))))
-                      (setf (box-x cb) xx (box-y cb) yy)
+                        (if rtl
+                            (incf xx (max (border-edge (box-style prev) :left)
+                                          (border-edge (box-style cb) :right)))
+                            (decf xx (max (border-edge (box-style prev) :right)
+                                          (border-edge (box-style cb) :left)))))
+                      (if rtl
+                          (place-box cb (- xx (box-w cb)) yy)
+                          (setf (box-x cb) xx (box-y cb) yy))
                       ;; A rowspan cell's height belongs to the whole span,
                       ;; not to this row alone.
                       (unless (> rspan 1)
@@ -5160,10 +5173,9 @@ widths are kept. Columns without one share what remains."
                         (when (< (+ col i) ncols)
                           (setf (aref covered (+ col i)) rspan)))
                       (incf col span)
-                      (incf xx (+ (box-w cb)
-                                  (column-gap-after (1- col) col-collapsed
-                                                    (if collapse 0d0
-                                                        (if (> space-x 0d0) space-x gap)))))
+                      (let ((step (+ (box-w cb)
+                                     (column-gap-after (1- col) col-collapsed gap-x))))
+                        (if rtl (decf xx step) (incf xx step)))
                       (setf prev cb))))
                 (dotimes (i ncols)
                   (when (> (aref covered i) 0)
@@ -5209,7 +5221,9 @@ widths are kept. Columns without one share what remains."
                   (dolist (cb cells) (inset-collapsed-cell cb)))
                 ;; Both lists are in reverse order. Keep the row-boxes list
                 ;; intact for height adjustments and background layers.
-                (setf kids (append cells kids))
+                ;; RTL cells sit right-to-left, so reverse that row again
+                ;; and the final nreverse paints them from left to right.
+                (setf kids (append (if rtl (reverse cells) cells) kids))
                 (setf prev-row cells)
                 (incf yy (+ rh (cond
                                  (collapse 0d0)
