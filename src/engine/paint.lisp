@@ -1224,7 +1224,11 @@ Returns the lines and, for each line, the paragraph it came from."
                    then (dom-node-parent el)
                  while (and (dom-element-p el)
                             (dom-element-style el)
-                            (eq (computed-display (dom-element-style el)) :inline))
+                            (let ((display (computed-display (dom-element-style el))))
+                              (or (eq display :inline)
+                                  (member display '(:ruby :ruby-base :ruby-text
+                                                    :ruby-base-container
+                                                    :ruby-text-container)))))
                  when (computed-background (dom-element-style el))
                    return (dom-element-style el)))))
 

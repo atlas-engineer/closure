@@ -50,11 +50,18 @@ is 19.92, and Chromium lays that out as 19.90625."
 (defun definite-length (value container)
   (resolve-px value container))
 
+(defun ruby-display-p (display)
+  "Ruby box displays stay inline-level until a rendered legend blockifies them."
+  (member display '(:ruby :ruby-base :ruby-text
+                    :ruby-base-container :ruby-text-container)))
+
 (defun inline-level-p (node)
   (or (dom-text-p node)
       (and (dom-element-p node)
-           (member (computed-display (dom-element-style node))
-                   '(:inline :inline-block :inline-flex :inline-grid :inline-table)))))
+           (let ((display (computed-display (dom-element-style node))))
+             (or (member display '(:inline :inline-block :inline-flex
+                                   :inline-grid :inline-table))
+                 (ruby-display-p display))))))
 
 (defun details-summary (element)
   (find-if (lambda (child)
@@ -894,9 +901,11 @@ Indented group options count only for a list select."
             (not (object-fallback-p el)))
        ;; An empty object is replaced, so its width and height apply.
        (layout-block el x y avail-w avail-h containing :shrink t))
-      ((eq disp :inline)
+      ((member disp '(:inline :ruby :ruby-base :ruby-text
+                      :ruby-base-container :ruby-text-container))
        ;; An embed with a resource is replaced. Without one, width does not apply.
-       (if (embed-replaced-p el)
+       ;; Ruby displays stay inline until a rendered legend blockifies them.
+       (if (and (eq disp :inline) (embed-replaced-p el))
            (layout-block el x y avail-w avail-h containing :shrink t)
            (layout-inline-element el x y avail-w)))
       (t
@@ -3282,7 +3291,8 @@ character of PARAGRAPH, or LTR when none is found."
                             (dom-element-style n)
                             (eq (computed-direction (dom-element-style n)) :rtl))
                        (feed-reversed n))
-                      ((eq (computed-display (dom-element-style n)) :inline)
+                      ((let ((display (computed-display (dom-element-style n))))
+                         (or (eq display :inline) (ruby-display-p display)))
                        (let ((before (generated-text (dom-element-before-style n) n))
                              (after (generated-text (dom-element-after-style n) n)))
                          (when before
@@ -3331,6 +3341,7 @@ character of PARAGRAPH, or LTR when none is found."
                          (feed-inline (dom-node-children child) (dom-element-style child) child))
                         ((or (member (computed-display (dom-element-style child))
                                      '(:inline :contents))
+                             (ruby-display-p (computed-display (dom-element-style child)))
                              (string-equal (dom-element-tag child) "bdo"))
                          (feed-reversed child))
                         (t (emit-atomic child))))))
@@ -4529,8 +4540,15 @@ block's padding edge, not its border box."
     (walk el)
     nil))
 
+(defun table-cell-element-p (el)
+  (and (dom-element-p el)
+       (or (member (dom-element-tag el) '("td" "th") :test #'string=)
+           (and (dom-element-style el)
+                (eq (computed-display (dom-element-style el)) :table-cell)))))
+
 (defun table-rows (el)
-  "Rows in paint order: header, then body, then footer, whatever the source order."
+  "Rows in paint order: header, then body, then footer, whatever the source order.
+Table cells that sit directly in a table or row group form an anonymous row."
   (let ((head nil) (body nil) (foot nil))
     (labels ((kind (parent)
                (cond
@@ -4553,8 +4571,19 @@ block's padding edge, not its border box."
                         (:foot (push c foot))
                         (t (push c body))))
                      (t (walk c)))))))
-      (walk el))
-    (append (nreverse head) (nreverse body) (nreverse foot))))
+      (walk el)
+      (let ((rows (append (nreverse head) (nreverse body) (nreverse foot))))
+        (or rows
+            ;; A rendered legend with display:table can hold cells directly.
+            ;; Other tables keep the earlier row search so existing cases stay put.
+            (when (string-equal (dom-element-tag el) "legend")
+              (labels ((implicit (n)
+                         (when (dom-element-p n)
+                           (let ((kids (element-children n)))
+                             (cond
+                               ((some #'table-cell-element-p kids) (list n))
+                               (t (mapcan #'implicit kids)))))))
+                (implicit el))))))))
 
 (defun cell-colspan (cell)
   (let* ((raw (and (dom-element-p cell) (dom-attr cell "colspan")))
@@ -4795,7 +4824,13 @@ RTL tables meet on the opposite physical edges because columns run right to left
             for cells in row-boxes
             for parent = (dom-node-parent row)
             when cells do
-              (when (background-p row)
+              ;; An anonymous row can be the table itself. That background
+              ;; already paints on the table, and a second layer would cover
+              ;; the cell text because the table is not one of its own children.
+              (when (and (background-p row)
+                         (let ((st (dom-element-style row)))
+                           (not (and st (member (computed-display st)
+                                                '(:table :inline-table))))))
                 (push (table-background-layer row :table-row cells) layers))
               (when (and (row-group-p parent) (background-p parent))
                 (let ((group (assoc parent groups)))
@@ -5566,6 +5601,8 @@ widths are kept. Columns without one share what remains."
                   (when (> (aref covered i) 0)
                     (decf (aref covered i))))
                 (let ((want (and (dom-element-style row)
+                                 (or (string= (dom-element-tag row) "tr")
+                                     (eq (computed-display (dom-element-style row)) :table-row))
                                  (definite-length (computed-height (dom-element-style row)) nil))))
                   (when (and (numberp want) (> want rh))
                     (setf rh want)))

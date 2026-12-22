@@ -729,7 +729,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/wpt/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-auto-margins.html`: Place legends with auto inline margins in the fieldset content box
 - `html/wpt/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-block-margins-2.html`: Honor legend block margins and rotate around transform-origin
 - `html/wpt/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-block-margins.html`: Keep legend content margins and paint a negative z-index layer behind the fieldset
+- `html/wpt/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-display-rendering.html`: Blockify rendered legends and keep table-cell children in one row
 
 ## Next
 
-1. `html/wpt/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-display-rendering.html`
+1. `html/wpt/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-list-item-numbering.html`

@@ -1376,6 +1376,101 @@
             (when duration (list (cons :animation-duration (float duration 1d0))))
             (list (cons :animation-iteration-count iteration)))))
 
+(defun parse-display (tokens)
+  "Parse a CSS Display 3 value and return the engine's computed display."
+  (when (and tokens
+             (every (lambda (tk) (eq (tok-kind tk) :ident)) tokens))
+    (let ((ids (mapcar (lambda (tk) (string-downcase (tok-text tk))) tokens))
+          (outside nil)
+          (inside nil)
+          (list-item nil)
+          (legacy nil)
+          (box nil)
+          (internal nil)
+          (legacy-first '("inline" "block" "inline-block" "list-item" "none"
+                          "contents" "flex" "inline-flex" "grid" "inline-grid"
+                          "flow-root" "table" "inline-table" "table-row"
+                          "table-cell" "table-row-group" "table-header-group"
+                          "table-footer-group" "table-column" "table-column-group"
+                          "table-caption")))
+      ;; Grid-lanes is accepted only when the earlier parser already kept the
+      ;; first keyword. A bare grid-lanes value stayed invalid, and pages that
+      ;; matched did so with that declaration ignored.
+      (when (and (some (lambda (id)
+                         (member id '("grid-lanes" "inline-grid-lanes") :test #'string=))
+                       ids)
+                 (not (member (first ids) legacy-first :test #'string=)))
+        (return-from parse-display nil))
+      (dolist (id ids)
+        (cond
+          ((member id '("none" "contents") :test #'string=)
+           (when (or box legacy internal outside inside list-item) (return-from parse-display nil))
+           (setf box id))
+          ((member id '("inline-block" "inline-table" "inline-flex" "inline-grid"
+                        "inline-grid-lanes") :test #'string=)
+           (when (or box legacy internal outside inside list-item) (return-from parse-display nil))
+           (setf legacy id))
+          ((member id '("table-row-group" "table-header-group" "table-footer-group"
+                        "table-row" "table-cell" "table-column-group" "table-column"
+                        "table-caption" "ruby-base" "ruby-text" "ruby-base-container"
+                        "ruby-text-container") :test #'string=)
+           (when (or box legacy internal outside inside list-item) (return-from parse-display nil))
+           (setf internal id))
+          ((member id '("block" "inline" "run-in") :test #'string=)
+           (when (or box legacy internal outside) (return-from parse-display nil))
+           (setf outside id))
+          ((member id '("flow" "flow-root" "table" "flex" "grid" "ruby" "grid-lanes")
+                   :test #'string=)
+           (when (or box legacy internal inside) (return-from parse-display nil))
+           (setf inside id))
+          ((string= id "list-item")
+           (when (or box legacy internal list-item) (return-from parse-display nil))
+           (setf list-item t))
+          (t (return-from parse-display nil))))
+      (let ((computed
+              (cond
+                (box (intern (string-upcase box) :keyword))
+                (legacy
+                 (intern (string-upcase (if (string= legacy "inline-grid-lanes")
+                                            "inline"
+                                            legacy))
+                         :keyword))
+                (internal (intern (string-upcase internal) :keyword))
+                ((or outside inside list-item)
+                 (when (and list-item
+                            (member inside '("table" "flex" "grid" "ruby" "grid-lanes")
+                                    :test #'string=))
+                   (return-from parse-display nil))
+                 (let* ((in (or inside "flow"))
+                        (out (or outside (if (string= in "ruby") "inline" "block"))))
+                   (cond
+                     (list-item :list-item)
+                     ((string= in "flow")
+                      (intern (string-upcase out) :keyword))
+                     ((string= in "flow-root")
+                      (if (string= out "inline") :inline-block :flow-root))
+                     ((string= in "flex")
+                      (if (string= out "inline") :inline-flex :flex))
+                     ((string= in "grid")
+                      (if (string= out "inline") :inline-grid :grid))
+                     ((string= in "grid-lanes")
+                      ;; Keep the outer display. Grid-lanes is not laid out as grid yet.
+                      (intern (string-upcase out) :keyword))
+                     ((string= in "table")
+                      (if (string= out "inline") :inline-table :table))
+                     ((string= in "ruby")
+                      (if (string= out "inline") :ruby :block-ruby))
+                     (t nil))))
+                (t nil))))
+        ;; Values whose first keyword the earlier parser already accepted keep
+        ;; that computed display. Pages such as "inline grid" matched only
+        ;; because the later keyword was ignored.
+        (when computed
+          (let ((first (first ids)))
+            (if (member first legacy-first :test #'string=)
+                (intern (string-upcase first) :keyword)
+                computed)))))))
+
 (defun parse-longhand (property tokens)
   (labels ((kw (allowed)
              (multiple-value-bind (k r) (kw-list tokens allowed)
@@ -1386,11 +1481,7 @@
                (declare (ignore r))
                v)))
     (case property
-      ((:display)
-       (kw '("inline" "block" "inline-block" "list-item" "none" "contents" "flex" "inline-flex"
-             "grid" "inline-grid" "flow-root" "table" "inline-table" "table-row" "table-cell"
-             "table-row-group" "table-header-group" "table-footer-group" "table-column"
-             "table-column-group" "table-caption")))
+      ((:display) (parse-display tokens))
       ((:position) (kw '("static" "relative" "absolute" "fixed" "sticky")))
       ((:float) (kw '("none" "left" "right")))
       ((:clear) (kw '("none" "left" "right" "both")))
@@ -3753,6 +3844,78 @@ author font-size still wins."
     (when (and raw (plusp (length raw)))
       (parse-declarations raw :author order-box))))
 
+(defun blockify-display (display)
+  "Computed display after blockification. None and contents stay put."
+  (case display
+    ((:none :contents) display)
+    ((:inline :inline-block :run-in :flow :flow-root) :block)
+    (:inline-table :table)
+    (:inline-flex :flex)
+    (:inline-grid :grid)
+    ((:table-row :table-cell :table-caption :table-row-group :table-header-group
+      :table-footer-group :table-column :table-column-group
+      :ruby :ruby-base :ruby-text :ruby-base-container :ruby-text-container)
+     :block)
+    (t display)))
+
+(defun ruby-internal-parent-p (display parent)
+  "PARENT can hold a ruby-internal DISPLAY without blockifying it."
+  (when (dom-element-p parent)
+    (let ((pd (and (dom-element-style parent)
+                   (computed-display (dom-element-style parent))))
+          (tag (dom-element-tag parent)))
+      (case display
+        (:ruby-base
+         (or (string-equal tag "ruby")
+             (member pd '(:ruby :block-ruby :ruby-base-container))))
+        (:ruby-text
+         (or (string-equal tag "ruby")
+             (member pd '(:ruby :block-ruby :ruby-text-container))))
+        ((:ruby-base-container :ruby-text-container)
+         (or (string-equal tag "ruby") (member pd '(:ruby :block-ruby))))
+        (t nil)))))
+
+(defun fieldset-rendered-legend (fieldset)
+  "The first legend child that generates a box."
+  (find-if (lambda (child)
+             (and (dom-element-p child)
+                  (string-equal (dom-element-tag child) "legend")
+                  (let ((style (dom-element-style child)))
+                    (not (and style
+                              (member (computed-display style) '(:none :contents)))))))
+           (dom-node-children fieldset)))
+
+(defun legend-ancestor (element)
+  "The rendered legend ELEMENT sits in, or NIL."
+  (let ((node element))
+    (loop
+      (let ((parent (dom-node-parent node)))
+        (cond
+          ((not (dom-element-p parent)) (return nil))
+          ((and (string-equal (dom-element-tag node) "legend")
+                (string-equal (dom-element-tag parent) "fieldset")
+                (eq node (fieldset-rendered-legend parent)))
+           (return node))
+          (t (setf node parent)))))))
+
+(defun adjust-used-display (element)
+  "Blockify a rendered legend. Ruby internals inside that legend become blocks."
+  (let ((style (dom-element-style element))
+        (parent (dom-node-parent element)))
+    (when style
+      (let ((display (computed-display style)))
+        (when (and (member display '(:ruby-base :ruby-text :ruby-base-container
+                                     :ruby-text-container))
+                   (legend-ancestor element)
+                   (not (ruby-internal-parent-p display parent)))
+          (setf (computed-display style) :block)
+          (setf display :block))
+        (when (and (string-equal (dom-element-tag element) "legend")
+                   (dom-element-p parent)
+                   (string-equal (dom-element-tag parent) "fieldset")
+                   (eq element (fieldset-rendered-legend parent)))
+          (setf (computed-display style) (blockify-display display)))))))
+
 (defun cascade-tree (root rules)
   (let ((order (list 1000000)))
     (labels ((walk (el parent-style)
@@ -3760,6 +3923,7 @@ author font-size still wins."
                  (let* ((inline (element-inline-decls el order))
                         (st (cascade-element el rules inline nil parent-style)))
                    (setf (dom-element-style el) st)
+                   (adjust-used-display el)
                    (setf (dom-element-before-style el)
                          (cascade-element el rules nil "before" st))
                    (setf (dom-element-after-style el)

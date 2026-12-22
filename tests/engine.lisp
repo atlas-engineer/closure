@@ -7271,6 +7271,44 @@ two</xmp><p id='n' style='width:40px'><nobr id='nb'>nobr text</nobr></p>"
            (and box (< (closure.engine:box-width box) 40d0)
                 (> (closure.engine:box-width box) 8d0)))))
 
+(defun test-legend-display-blockify ()
+  (let* ((html "<fieldset id='f' style='margin:0;border:0;padding:0'>
+                  <legend id='skip' style='display:none'>Skip</legend>
+                  <legend id='l' style='display:inline;width:80px;padding:0;margin:0'>Hi</legend>
+                </fieldset>
+                <fieldset id='g' style='margin:0;border:0;padding:0'>
+                  <legend id='r' style='display:ruby;padding:0;margin:0;width:120px'>
+                    <span id='rb' style='display:ruby-base'>Base</span>
+                    <span id='rt' style='display:ruby-text'>Note</span>
+                  </legend>
+                </fieldset>
+                <fieldset id='h' style='margin:0;border:0;padding:0'>
+                  <legend id='t' style='display:table;padding:0;margin:0;width:120px;border-spacing:0'>
+                    <span id='c1' style='display:table-cell'>A</span>
+                    <span id='c2' style='display:table-cell'>B</span>
+                  </legend>
+                </fieldset>
+                <legend id='out' style='display:inline;width:80px;padding:0'>Hi</legend>")
+         (root (closure.engine:layout-html html :width 240 :height 160
+                                          :stylesheet "body{margin:0}"))
+         (legend (closure.engine:find-box root "l"))
+         (base (closure.engine:find-box root "rb"))
+         (note (closure.engine:find-box root "rt"))
+         (left (closure.engine:find-box root "c1"))
+         (right (closure.engine:find-box root "c2"))
+         (outside (closure.engine:find-box root "out")))
+    (check "a later legend is blockified when the first legend is not rendered"
+           (and legend (~ (closure.engine:box-width legend) 80d0)))
+    (check "ruby parts of a ruby legend stack as blocks"
+           (and base note
+                (> (closure.engine:box-y note) (closure.engine:box-y base))))
+    (check "table-cell children of a table legend share one row"
+           (and left right
+                (> (closure.engine:box-x right) (closure.engine:box-x left))
+                (~ (closure.engine:box-y right) (closure.engine:box-y left))))
+    (check "a legend outside a fieldset keeps an inline width"
+           (and outside (< (closure.engine:box-width outside) 80d0)))))
+
 (defun test-fieldset-border-radius-alpha ()
   (let* ((html "<fieldset id='f' style='margin:0;padding:0;width:80px;height:40px;border:6px solid rgba(255,0,0,0.9);border-radius:12px;background:#008000'>
                   <legend id='l' style='margin:0;padding:0;width:24px;height:30px'></legend>
@@ -12315,6 +12353,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-legend-auto-margins)
   (test-legend-block-margins)
   (test-legend-margin-content-edge)
+  (test-legend-display-blockify)
   (test-fieldset-border-radius-alpha)
   (test-all-initial-fieldset)
   (test-fieldset-containing-block)
