@@ -642,7 +642,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/link/rel-token`: Match stylesheet as a complete case-insensitive link rel token
 - `html/link/media`: Honor media queries on linked stylesheets
 - `html/link/disabled`: Skip loading linked stylesheets when the disabled attribute is present
+- `html/style/media`: Honor media queries on HTML style elements
 
 ## Next
 
-1. `html/style/media`
+1. `html/style/non-css`

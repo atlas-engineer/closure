@@ -8984,6 +8984,18 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
       (check "disabled='false' still disables the link and preserves earlier rules"
              (~ (width "disabled='false'") 90d0)))))
 
+(defun test-style-media ()
+  (let ((html "<style media=' &#9; '>#target { width: 90px }</style>
+               <style media='print, screen and (max-height: 200px)'>#target { width: 60px }</style>
+               <div id=target>x</div>"))
+    (flet ((target-width (height)
+             (let ((root (closure.engine:layout-html html :width 400 :height height)))
+               (closure.engine:box-width (closure.engine:find-box root "target")))))
+      (check "style media list matches at the maximum viewport height"
+             (~ (target-width 200) 60d0))
+      (check "above the maximum height the earlier blank-media style still applies"
+             (~ (target-width 201) 90d0)))))
+
 (defun run-tests ()
   (format t "~&Closure engine tests~%")
   (test-javascript)
@@ -9014,6 +9026,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-link-rel-whitespace)
   (test-link-media)
   (test-link-disabled)
+  (test-style-media)
   (test-lisp-script)
   (test-scroll-and-hit)
   (test-window-scroll)
