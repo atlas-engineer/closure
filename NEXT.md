@@ -724,7 +724,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/wpt/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-containing-block.html`: Use a filtered fieldset as the containing block for fixed children
 - `html/wpt/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-content-rtl.html`: Paint a legend-less fieldset groove like a div
 - `html/wpt/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-list-item.html`: Suppress list markers on fieldsets with display list-item
+- `html/wpt/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-painting-order.html`: Preserve fieldset content margins below the legend
 
 ## Next
 
-1. `html/wpt/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-painting-order.html`
+1. `html/wpt/rendering/non-replaced-elements/the-fieldset-and-legend-elements/grid-template-propagation.html`

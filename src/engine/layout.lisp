@@ -640,7 +640,9 @@ block stays with that fieldset."
 (defun place-fieldset-legend (box)
   "Sit the legend on the fieldset's top border, then pad before the rest.
 When the top border is thicker than the legend, the legend is centered on
-that border. A relative legend keeps its inset after that placement."
+that border. A relative legend keeps its inset after that placement.
+In-flow content keeps the margins it had below the legend, so a negative
+top margin can still overlap the legend."
   (let ((legend (find-if (lambda (k) (string= (or (box-tag k) "") "legend"))
                          (box-children box))))
     (when legend
@@ -651,6 +653,7 @@ that border. A relative legend keeps its inset after that placement."
              (bb (used-border-width (computed-bb st) (computed-bbs st)))
              (top (box-y box))
              (legend-drop (max 0d0 (/ (- bt (box-h legend)) 2d0)))
+             (legend-flow-bottom (+ (box-y legend) (box-h legend)))
              (yy (+ top (max (box-h legend) bt) pt)))
         (let* ((bl (used-border-width (computed-bl st) (computed-bls st)))
                (br (used-border-width (computed-br st) (computed-brs st)))
@@ -709,10 +712,14 @@ that border. A relative legend keeps its inset after that placement."
                            (incf (box-y c) ldy)
                            (shift c)))))
               (shift legend))))
-        (dolist (k (box-children box))
-          (unless (or (eq k legend) (box-out-of-flow-p k))
-            (translate-box k 0d0 (- yy (box-y k)))
-            (incf yy (box-h k))))
+        ;; The legend has left the content flow and sits on the border.
+        ;; Shift the rest by the same amount so each child's margin, including
+        ;; a negative top margin, stays measured from the content edge.
+        (let ((delta (- yy legend-flow-bottom)))
+          (dolist (k (box-children box))
+            (unless (or (eq k legend) (box-out-of-flow-p k))
+              (translate-box k 0d0 delta)
+              (setf yy (max yy (+ (box-y k) (box-h k)))))))
         ;; A specified height stays. Auto height is the legend plus in-flow
         ;; content; absolute and fixed children do not stretch the fieldset.
         (when (eq (computed-height st) :auto)

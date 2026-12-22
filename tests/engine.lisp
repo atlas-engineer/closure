@@ -7300,6 +7300,33 @@ two</xmp><p id='n' style='width:40px'><nobr id='nb'>nobr text</nobr></p>"
     (check "a div with display list-item still has a marker"
            (and li (eq (closure.engine::box-marker li) :disc)))))
 
+(defun test-fieldset-painting-order ()
+  (let* ((html "<fieldset id='f' style='margin:0;padding:0;border:16px solid #f00;width:0;min-width:0;height:0'>
+                  <legend id='l' style='margin:0;padding:0;margin-left:-16px;width:32px;height:32px;background:#008000'>
+                    <span style='float:right;margin-top:16px;width:16px;height:16px;background:#f00'></span>
+                  </legend>
+                  <div id='c' style='margin:-16px 0 0;width:32px;height:32px;background:#00ff00'></div>
+                </fieldset>")
+         (path "/tmp/closure-engine-fieldset-painting-order.png")
+         (root (closure.engine:render-html html :width 80 :height 60
+                                          :stylesheet "body{margin:0}"
+                                          :output path))
+         (field (closure.engine:find-box root "f"))
+         (legend (closure.engine:find-box root "l"))
+         (content (closure.engine:find-box root "c")))
+    (check "a negative content margin pulls fieldset content over the legend"
+           (and field legend content
+                (~ (closure.engine:box-y content)
+                   (+ (closure.engine:box-y legend) 16d0))
+                (~ (closure.engine:box-x content)
+                   (+ (closure.engine:box-x field) 16d0))))
+    (multiple-value-bind (r g b) (png-rgb path 20 20)
+      (check "fieldset content paints over a float in the legend"
+             (and (< r 20) (> g 240) (< b 20))))
+    (multiple-value-bind (r g b) (png-rgb path 2 2)
+      (check "the legend stays green where the content does not cover it"
+             (and (< r 20) (> g 100) (< g 160) (< b 20))))))
+
 (defun test-margin-unit ()
   (let* ((root (closure.engine:layout-html
                 "<h2 id='h'>Heading</h2>"
@@ -12140,6 +12167,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-fieldset-containing-block)
   (test-fieldset-content-rtl)
   (test-fieldset-list-item)
+  (test-fieldset-painting-order)
   (test-margin-unit)
   (test-smaller-headings)
   (test-br-and-center)
