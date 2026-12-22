@@ -621,11 +621,7 @@ and gaps between known stops are split evenly."
                                    (cairo-slant (computed-font-style st))
                                    (cairo-weight (computed-font-weight st))
                                    (computed-font-size st))
-                 (let ((icon (if (plusp (length (string-trim
-                                                     '(#\space #\newline #\tab #\return)
-                                                     (or (dom-attr el "src") ""))))
-                                 0d0
-                                 16d0)))
+                 (let ((icon (image-alt-icon-width el)))
                    (when (> icon 0d0)
                      (paint-broken-image-icon cr x y))
                    (cairo-move-to cr (+ x icon)

@@ -653,7 +653,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/object`: Suppress object fallback content when its image loads successfully
 - `html/img/density-correction`: Apply selected srcset density to intrinsic image sizing and painting
 - `html/img/sizes`: Derive intrinsic image dimensions from srcset width descriptors and sizes
+- `html/img/broken-alt`: Size images with unresolved sources from their alt text
 
 ## Next
 
-1. `html/img/broken-alt`
+1. `html/area/hit`

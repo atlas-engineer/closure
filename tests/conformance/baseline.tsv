@@ -100,7 +100,7 @@ html/input/image	PASS
 html/img/intrinsic-ratio	PASS
 html/img/density-correction	PASS
 html/img/sizes	PASS
-html/img/broken-alt	FAIL
+html/img/broken-alt	PASS
 html/area/hit	FAIL
 html/iframe/srcdoc	PASS
 html/audio/controls	FAIL

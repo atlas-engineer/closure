@@ -2069,6 +2069,22 @@
       (format t "~&  alt ink pixels: ~D~%" ink)
       (check "alt text is painted" (> ink 10)))))
 
+(defun test-image-alt-non-image-source ()
+  (let* ((root (closure.engine:layout-html
+                "<img id='label' src='data:text/plain,hello' alt='Map'>
+                 <img id='empty' src='data:text/plain,hello' alt=''>"
+                :width 300 :height 80
+                :stylesheet "img{font-size:20px;line-height:28px} #label{padding:2px 3px}"))
+         (label (closure.engine:find-box root "label"))
+         (empty (closure.engine:find-box root "empty"))
+         (adv (closure.engine::text-advance "Map" 20d0 "serif" :normal :normal)))
+    (check "a non-image source sizes its alt using the styled font, line height and padding"
+           (and label (~ (closure.engine:box-width label) (+ adv 6d0))
+                (~ (closure.engine:box-height label) 32d0)))
+    (check "empty alt reserves no text or icon space"
+           (and empty (zerop (closure.engine:box-width empty))
+                (zerop (closure.engine:box-height empty))))))
+
 (defun test-br ()
   (let* ((html "<p id='p'>one<br>two</p>")
          (root (closure.engine:layout-html html :width 200 :height 80
@@ -9489,6 +9505,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-details-group-insertion)
   (test-image-one-axis)
   (test-image-alt)
+  (test-image-alt-non-image-source)
   (test-image-alt-clip)
   (test-svg-text)
   (test-svg-default)

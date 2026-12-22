@@ -326,37 +326,40 @@ A sizes list uses the first source size whose media condition matches."
     (let ((path (image-pathname src)))
       (values (and path (load-image-surface path)) density))))
 
+(defun image-alt-icon-width (el)
+  "Only an omitted or empty src puts an icon before the alternate text."
+  (if (zerop (length (trim-ws (dom-attr el "src")))) 16d0 0d0))
+
 (defun apply-image-size (box el avail-w avail-h)
   "Size an img from CSS, then HTML width/height, then its density-corrected size.
 A replaced image does not stretch to the container the way an ordinary block does."
   (multiple-value-bind (src density) (image-url el)
-    (multiple-value-bind (iw ih)
-        (let ((path (image-pathname src)))
-          (and path (image-intrinsic-size path)))
-      (when (and iw ih)
-        (setf iw (/ iw density) ih (/ ih density)))
-      (let* ((style (box-style box))
-             (attr-w (attr-px el "width"))
-             (attr-h (attr-px el "height"))
-             (spec-w (definite-length (computed-width style) avail-w))
-             (spec-h (definite-length (computed-height style) avail-h)))
+    (let* ((path (image-pathname src))
+           (style (box-style box))
+           (attr-w (attr-px el "width"))
+           (attr-h (attr-px el "height"))
+           (spec-w (definite-length (computed-width style) avail-w))
+           (spec-h (definite-length (computed-height style) avail-h)))
+      (multiple-value-bind (iw ih) (and path (image-intrinsic-size path))
+        (when (and iw ih)
+          (setf iw (/ iw density) ih (/ ih density)))
         (unless (or iw ih attr-w attr-h spec-w spec-h)
-          ;; A src that does not load collapses. Alt text sizes an image
-          ;; that has no src.
-          (if (plusp (length src))
-              (setf (box-w box) 0d0 (box-h box) 0d0)
-              (let ((alt (dom-attr el "alt")))
-                (when (and alt (plusp (length alt)))
-                  ;; Chromium puts a 16px broken-image icon before the alt text.
-                  (setf (box-w box) (+ 16d0
-                                       (text-advance alt
-                                                     (computed-font-size style)
-                                                     (computed-font-family style)
-                                                     (computed-font-weight style)
-                                                     (computed-font-style style)))
-                        (box-h box) (used-line-height style)
-                        (box-text box) alt))))
-          (return-from apply-image-size nil))
+          ;; An img without a resolvable resource uses its alt text. A local
+          ;; file that fails to load retains its collapsed dimensions.
+          (let ((alt (dom-attr el "alt")))
+            (unless (and (plusp (length alt))
+                         (or (zerop (length src))
+                             (and (null path) (string= (dom-element-tag el) "img"))))
+              (when (plusp (length src))
+                (setf (box-w box) 0d0 (box-h box) 0d0))
+              (return-from apply-image-size nil))
+            (setf iw (+ (image-alt-icon-width el)
+                        (text-advance alt (computed-font-size style)
+                                      (computed-font-family style)
+                                      (computed-font-weight style)
+                                      (computed-font-style style)))
+                  ih (used-line-height style)
+                  (box-text box) alt)))
         (multiple-value-bind (bt br bb bl) (border4 style)
           (multiple-value-bind (pt pr pb pl) (pad4 style avail-w)
             (let* ((extra-w (+ bl br pl pr))
