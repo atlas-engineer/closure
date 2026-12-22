@@ -670,7 +670,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/input/month`: Keep a valid month string and treat an invalid month as empty.
 - `html/input/week`: Keep a valid week string and treat an invalid week as empty
 - `html/input/time`: Sanitize time input values to valid HTML time strings
+- `html/input/datetime-local`: Keep a valid datetime-local string and treat an invalid value as empty
 
 ## Next
 
-1. `html/input/datetime-local`
+1. `html/input/file`

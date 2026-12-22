@@ -276,6 +276,46 @@ with one to three fractional digits."
   (let ((value (or raw "")))
     (if (valid-time-string-p value) value "")))
 
+(defun valid-datetime-local-string-p (string)
+  "HTML valid local date and time string: a valid date string, a T or space,
+and a valid time string. A timezone suffix is not part of the value."
+  (let ((n (length string))
+        (i 0))
+    (labels ((digit-at (j)
+               (and (< j n) (ascii-digit-p (char string j))))
+             (two-digits (j)
+               (when (and (digit-at j) (digit-at (1+ j)))
+                 (+ (* 10 (- (char-code (char string j)) (char-code #\0)))
+                    (- (char-code (char string (1+ j))) (char-code #\0))))))
+      (loop while (digit-at i) do (incf i))
+      (unless (and (>= i 4)
+                   (< i n)
+                   (char= (char string i) #\-))
+        (return-from valid-datetime-local-string-p nil))
+      (let ((year (parse-integer string :end i)))
+        (unless (plusp year)
+          (return-from valid-datetime-local-string-p nil))
+        (incf i)
+        (let ((month (two-digits i)))
+          (unless (and month
+                       (<= 1 month 12)
+                       (< (+ i 2) n)
+                       (char= (char string (+ i 2)) #\-))
+            (return-from valid-datetime-local-string-p nil))
+          (incf i 3)
+          (let ((day (two-digits i)))
+            (and day
+                 (<= 1 day (days-in-month year month))
+                 (< (+ i 2) n)
+                 (member (char string (+ i 2)) '(#\T #\Space))
+                 (valid-time-string-p (subseq string (+ i 3))))))))))
+
+(defun datetime-local-input-value (raw)
+  "A datetime-local field keeps a valid local date and time string and
+otherwise is empty."
+  (let ((value (or raw "")))
+    (if (valid-datetime-local-string-p value) value "")))
+
 (defun form-control-value (el)
   "The current value of a form control. Empty string when EL is not one."
   (let ((tag (and (dom-element-p el) (dom-element-tag el))))
@@ -309,6 +349,8 @@ with one to three fractional digits."
             (week-input-value (dom-attr el "value")))
            ((string= type "time")
             (time-input-value (dom-attr el "value")))
+           ((string= type "datetime-local")
+            (datetime-local-input-value (dom-attr el "value")))
            ((member type '("checkbox" "radio") :test #'string=)
             (if (dom-attr el "checked") "on" ""))
            ((member type '("submit" "button" "reset") :test #'string=)
@@ -351,6 +393,8 @@ with one to three fractional digits."
             (set-dom-attr el "value" (week-input-value text)))
            ((string= type "time")
             (set-dom-attr el "value" (time-input-value text)))
+           ((string= type "datetime-local")
+            (set-dom-attr el "value" (datetime-local-input-value text)))
            (t (set-dom-attr el "value" text))))))
     text))
 

@@ -1565,6 +1565,47 @@
     (check "an assigned valid time stays in the time field"
            (equal "12:00:00.1" (closure.engine::form-control-value ok)))))
 
+(defun test-datetime-local-input-value ()
+  (let* ((root (closure.engine:layout-html
+                "<input id=space type=DateTime-Local value='2024-11-10 15:30'>
+                 <input id=frac type=datetime-local value='2024-02-29T23:59:59.999'>
+                 <input id=lower type=datetime-local value='2024-11-10t15:30'>
+                 <input id=offset type=datetime-local value='2024-11-10T15:30+00:00'>
+                 <input id=april type=datetime-local value='2024-04-31T12:00'>
+                 <input id=hour type=datetime-local value='2024-11-10T24:00'>
+                 <input id=date type=datetime-local value='2024-11-10'>
+                 <input id=ok type=datetime-local value='10000-01-01T00:00:00.12'>"
+                :width 900 :height 80))
+         (space (closure.engine::box-element (closure.engine:find-box root "space")))
+         (frac (closure.engine::box-element (closure.engine:find-box root "frac")))
+         (lower (closure.engine::box-element (closure.engine:find-box root "lower")))
+         (offset (closure.engine::box-element (closure.engine:find-box root "offset")))
+         (april (closure.engine::box-element (closure.engine:find-box root "april")))
+         (hour (closure.engine::box-element (closure.engine:find-box root "hour")))
+         (date (closure.engine::box-element (closure.engine:find-box root "date")))
+         (ok (closure.engine::box-element (closure.engine:find-box root "ok"))))
+    (check "a space separator and a leap-day millisecond stay in the datetime-local field"
+           (and (equal "2024-11-10 15:30" (closure.engine::form-control-value space))
+                (equal "2024-11-10 15:30" (closure.engine::control-label space))
+                (equal "2024-02-29T23:59:59.999" (closure.engine::form-control-value frac))
+                (equal "2024-02-29T23:59:59.999" (closure.engine::control-label frac))))
+    (check "a lowercase t, an offset, April 31, hour 24, and a date without a time empty the field"
+           (and (equal "" (closure.engine::form-control-value lower))
+                (equal "" (closure.engine::form-control-value offset))
+                (equal "" (closure.engine::form-control-value april))
+                (equal "" (closure.engine::form-control-value hour))
+                (equal "" (closure.engine::form-control-value date))
+                (equal "" (closure.engine::control-label lower))))
+    (check "a five-digit year and two fractional digits stay visible"
+           (equal "10000-01-01T00:00:00.12" (closure.engine::control-label ok)))
+    (closure.engine::set-form-control-value ok "2023-02-29T12:00")
+    (check "an assigned non-leap February 29 clears the datetime-local field"
+           (and (equal "" (closure.engine::form-control-value ok))
+                (equal "" (closure.engine::control-label ok))))
+    (closure.engine::set-form-control-value ok "2024-11-10T15:30")
+    (check "an assigned valid datetime-local stays in the field"
+           (equal "2024-11-10T15:30" (closure.engine::form-control-value ok)))))
+
 (defun test-inline-image-baseline ()
   (let ((png "/tmp/closure-inline-img.png"))
     (write-solid-png png 8 8 0.8d0 0.1d0 0.1d0)
@@ -9596,6 +9637,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-month-input-value)
   (test-week-input-value)
   (test-time-input-value)
+  (test-datetime-local-input-value)
   (test-external-css)
   (test-link-rel-whitespace)
   (test-link-media)
