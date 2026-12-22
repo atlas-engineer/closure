@@ -1766,6 +1766,33 @@
       (check "contain:inline-size keeps a legend from growing to a nested block"
              (and legend (< (closure.engine:box-width legend) 40d0))))))
 
+(defun test-template-inert ()
+  (let* ((html "<div id=x>old</div>
+                <template>
+                  <style>#x{color:rgb(10,20,30)}</style>
+                  hidden
+                  <span id=inside>no</span>
+                  <script>document.getElementById('x').textContent='new'</script>
+                </template>")
+         (root (closure.engine:layout-html html :width 400
+                                          :stylesheet "body{margin:0}"))
+         (box (closure.engine:find-box root "x"))
+         (doc (closure.engine::document-tree-root
+               (closure.engine::box-element root))))
+    (check "a template script does not change the document"
+           (string= "old"
+                    (closure.engine::dom-text-content
+                     (closure.engine::find-element-by-id doc "x"))))
+    (check "a template style does not color the document"
+           (and box
+                (equalp '(0d0 0d0 0d0 1d0)
+                        (closure.engine::computed-color
+                         (closure.engine::box-style box)))))
+    (check "template contents are not laid out"
+           (null (closure.engine:find-box root "inside")))
+    (check "an id that lives only in a template is not found"
+           (null (closure.engine::find-element-by-id doc "inside")))))
+
 (defun test-placeholder-shown-state ()
   (flet ((next-height (markup)
            (let* ((html (format nil "~a<div id=x></div>" markup))
@@ -10394,6 +10421,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-required-state)
   (test-read-only-state)
   (test-fieldset-disabled-legend)
+  (test-template-inert)
   (test-placeholder-shown-state)
   (test-out-of-range-state)
   (test-invalid-state)

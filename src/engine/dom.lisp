@@ -1736,13 +1736,19 @@ When nothing is selected, a single-select uses the first option that is not disa
       (set-element-text title text))
     text))
 
+(defun template-element-p (node)
+  "A template holds inert contents that are not part of the document tree."
+  (and (dom-element-p node)
+       (string-equal (dom-element-tag node) "template")))
+
 (defun find-element (node tag)
   (labels ((walk (n)
              (dolist (c (dom-node-children n))
                (when (dom-element-p c)
                  (when (string-equal (dom-element-tag c) tag)
                    (return-from find-element c))
-                 (walk c)))))
+                 (unless (template-element-p c)
+                   (walk c))))))
     (walk node)
     nil))
 
@@ -1751,7 +1757,8 @@ When nothing is selected, a single-select uses the first option that is not disa
              (dolist (c (dom-node-children n))
                (when (dom-element-p c)
                  (funcall fn c)
-                 (walk c)))))
+                 (unless (template-element-p c)
+                   (walk c))))))
     (walk node)))
 
 (defun find-element-by-id (node id)
@@ -1761,7 +1768,8 @@ When nothing is selected, a single-select uses the first option that is not disa
                  (when (dom-element-p c)
                    (when (and (dom-element-id c) (string= (dom-element-id c) id))
                      (return-from find-element-by-id c))
-                   (walk c)))))
+                   (unless (template-element-p c)
+                     (walk c))))))
       (walk node)
       nil)))
 

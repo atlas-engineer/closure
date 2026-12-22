@@ -182,7 +182,7 @@ html/dialog	PASS
 html/script	PASS
 html/script/data-block	PASS
 html/noscript	PASS
-html/template	FAIL
+html/template	PASS
 html/slot	PASS
 html/slot/assignment	FAIL
 html/frameset	PASS

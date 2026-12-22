@@ -1074,6 +1074,7 @@
                          (handler-case (js-run-source code env)
                            (js-error (e) (push (js-error-message e) errors))
                            (error (e) (push (princ-to-string e) errors))))))
-                   (walk c)))))
+                   (unless (template-element-p c)
+                     (walk c))))))
       (walk doc))
     (values env (nreverse errors) (nreverse *js-log*))))

@@ -690,7 +690,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/progress`: Hide progress fallback and clamp the painted value to max
 - `html/meter`: Hide meter fallback so the ranged gauge value paints alone.
 - `html/fieldset/disabled`: Keep first-legend controls enabled in a disabled fieldset.
+- `html/template`: Keep template contents inert so their styles and scripts stay unused.
 
 ## Next
 
-1. `html/template`
+1. `html/slot/assignment`
