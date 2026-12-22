@@ -2014,7 +2014,7 @@ css/parse/translate	FAIL
 css/supports/translate	FAIL
 css/parse/trigger-scope	FAIL
 css/supports/trigger-scope	FAIL
-css/parse/unicode-bidi	FAIL
+css/parse/unicode-bidi	PASS
 css/supports/unicode-bidi	FAIL
 css/parse/user-select	FAIL
 css/supports/user-select	FAIL

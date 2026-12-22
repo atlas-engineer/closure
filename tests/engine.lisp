@@ -9769,6 +9769,55 @@ mono two</pre>")
     (check "an empty dir=auto element defaults to ltr"
            (eq (closure.engine::computed-direction (closure.engine::box-style empty)) :ltr))))
 
+(defun test-dir-auto-isolate ()
+  (labels ((line-text (box)
+             (let ((parts nil))
+               (labels ((walk (node)
+                          (when node
+                            (when (and (eq (closure.engine::box-kind node) :text)
+                                       (plusp (length (or (closure.engine::box-text node) ""))))
+                              (push (cons (closure.engine:box-x node)
+                                          (closure.engine::box-text node))
+                                    parts))
+                            (dolist (child (closure.engine::box-children node))
+                              (walk child)))))
+                 (walk box))
+               (apply #'concatenate 'string
+                      (mapcar #'cdr (sort parts #'< :key #'car))))))
+    (let* ((html "<div id='plain' style='width:400px'>&#x05D0; <span id='raw'>cd!</span> 4</div>
+                  <div id='wrap' style='width:400px'>&#x05D0; <span id='auto' dir='auto'>cd!</span> 4</div>
+                  <div id='rtl' dir='rtl' style='width:400px'>e <span id='heb' dir='auto'>&#x05D1;!</span> 5</div>")
+           (root (closure.engine:layout-html html :width 480
+                                            :stylesheet "body,div{margin:0}"))
+           (doc (closure.engine::document-tree-root
+                 (closure.engine::box-element root)))
+           (plain (line-text (closure.engine:find-box root "plain")))
+           (wrap (line-text (closure.engine:find-box root "wrap")))
+           (rtl (line-text (closure.engine:find-box root "rtl")))
+           (iso (closure.engine::find-element-by-id doc "auto"))
+           (heb (closure.engine::find-element-by-id doc "heb"))
+           (alef (code-char #x05d0))
+           (bet (code-char #x05d1)))
+      (check "dir=auto isolate boxes" (and (plusp (length plain))
+                                          (plusp (length wrap))
+                                          (plusp (length rtl))
+                                          iso heb))
+      (check "without isolation a latin run keeps the following number on the right"
+             (< (position alef plain) (position #\4 plain)))
+      (check "an isolated dir=auto span lets the number join the preceding rtl run"
+             (and iso
+                  (eq (closure.engine::computed-direction
+                       (closure.engine::dom-element-style iso))
+                      :ltr)
+                  (< (position #\4 wrap) (position alef wrap))))
+      (check "an rtl isolate stays a neutral between latin text and a number"
+             (and heb
+                  (eq (closure.engine::computed-direction
+                       (closure.engine::dom-element-style heb))
+                      :rtl)
+                  (< (position #\e rtl) (position bet rtl))
+                  (< (position bet rtl) (position #\5 rtl)))))))
+
 (defun test-hidden-attr ()
   (let* ((html "<p id='a' hidden>secret</p><p id='b'>shown</p><span id='d' hidden>xxxx</span><span id='e'>y</span><p id='c' hidden style='display:block'>forced</p><p id='u' hidden='until-found'>later</p>")
          (root (closure.engine:layout-html html :width 200
@@ -10598,6 +10647,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-dir-attr)
   (test-bdi-direction)
   (test-dir-auto-neutral)
+  (test-dir-auto-isolate)
   (test-hidden-attr)
   (test-hidden-until-found)
   (test-reversed-list)

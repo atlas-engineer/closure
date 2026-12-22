@@ -298,14 +298,27 @@ advances to the next glyph by this amount."
                         asc desc height
                         (snap-even-unit raw)))))))))
 
+(defun bidi-control-p (ch)
+  "Bidi marks and embeddings occupy no advance and are not painted."
+  (let ((code (char-code ch)))
+    (or (= code #x061c) (= code #x200e) (= code #x200f)
+        (<= #x202a code #x202e)
+        (<= #x2066 code #x2069))))
+
+(defun visible-bidi-text (string)
+  (if (and string (find-if #'bidi-control-p string))
+      (remove-if #'bidi-control-p string)
+      string))
+
 (defun measure-text (string size family weight style)
   "Return (values advance ascent descent) in CSS pixels."
   (let* ((slant (cairo-slant style))
          (w (cairo-weight weight))
-         (key (list string (float size 1d0) (cairo-family family) w slant)))
+         (shown (visible-bidi-text string))
+         (key (list shown (float size 1d0) (cairo-family family) w slant)))
     (or (gethash key *measure-cache*)
         (setf (gethash key *measure-cache*)
-              (multiple-value-list (%measure-uncached string size family w slant))))))
+              (multiple-value-list (%measure-uncached shown size family w slant))))))
 
 (defun text-advance (string size family weight style)
   (first (measure-text string size family weight style)))

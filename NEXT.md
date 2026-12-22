@@ -695,7 +695,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/marquee`: Place a marquee using its hspace and vspace margins.
 - `html/wpt/dom/directionality/bdi-element-invalid-dir.html`: Keep an RTL text run inside its line when the painted advance exceeds the cursor step.
 - `html/wpt/dom/elements/global-attributes/dir_auto-N-EN.html`: Default dir=auto to LTR when no strong character is found
+- `html/wpt/dom/elements/global-attributes/dir_auto-isolate.html`: Isolate dir=auto so surrounding text can reorder
 
 ## Next
 
-1. `html/wpt/dom/elements/global-attributes/dir_auto-isolate.html`
+1. `html/wpt/dom/elements/global-attributes/dir_auto-pre-N-between-Rs.html`
