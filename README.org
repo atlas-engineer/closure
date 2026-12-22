@@ -98,5 +98,5 @@ renders the sample page and makes a local commit following =NEXT.md=. It
 never pushes. An error stops the loop with the changes available for review.
 Logs are under =$(git rev-parse --git-path closure-loop)=. To stop between
 passes, create a file named =stop= there; remove it to resume. Usage is
-checked before every worker; an unreadable Cursor models meter or usage
-at 95% prevents the next launch.
+checked before every worker; an unreadable meter, Cursor model usage at
+95%, or a usage reset prevents the next launch.

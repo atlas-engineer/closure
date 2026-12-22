@@ -3,18 +3,48 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+baseline_billing=
+baseline_models=
+baseline_api=
+
 usage_guard() {
-    local percent
-    percent=$(timeout 30s cursor-usage | awk '
+    local report models api billing
+    report=$(timeout 30s cursor-usage) || {
+        echo "Cannot determine usage; no worker started." >&2
+        return 1
+    }
+    models=$(awk '
         $1 == "Cursor" && $2 == "models" && $3 ~ /^[0-9]+([.][0-9]+)?%$/ && $4 == "used" {
             sub(/%$/, "", $3); value = $3; count++
         }
-        END { if (count != 1) exit 1; print value }') || {
+        END { if (count != 1) exit 1; print value }' <<<"$report") || {
         echo "Cannot determine Cursor model usage; no worker started." >&2
         return 1
     }
-    echo "Cursor models $percent% used"
-    if awk -v p="$percent" 'BEGIN { exit !(p >= 95) }'; then
+    api=$(awk '
+        $1 == "API" && $2 ~ /^[0-9]+([.][0-9]+)?%$/ && $3 == "used" {
+            sub(/%$/, "", $2); value = $2; count++
+        }
+        END { if (count != 1) exit 1; print value }' <<<"$report") || {
+        echo "Cannot determine API usage; no worker started." >&2
+        return 1
+    }
+    billing=$(awk '/^Billing month:/ { print; count++ } END { if (count != 1) exit 1 }' <<<"$report") || {
+        echo "Cannot determine the billing month; no worker started." >&2
+        return 1
+    }
+    echo "Cursor models $models% used"
+    if [[ -z $baseline_billing ]]; then
+        baseline_billing=$billing
+        baseline_models=$models
+        baseline_api=$api
+    elif [[ $billing != "$baseline_billing" ]] \
+        || awk -v now="$models" -v was="$baseline_models" 'BEGIN { exit !(now < was) }' \
+        || awk -v now="$api" -v was="$baseline_api" 'BEGIN { exit !(now < was) }'; then
+        echo "DONE: usage reset; stopped."
+        exit 0
+    fi
+    if awk -v p="$models" 'BEGIN { exit !(p >= 95) }'; then
         echo "DONE: Cursor model usage at 95%; paused before next feature."
         exit 0
     fi
