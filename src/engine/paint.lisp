@@ -799,6 +799,9 @@ and gaps between known stops are split evenly."
   (let ((el (box-element box))
         (st (box-style box)))
     (unless (and el st) (return-from paint-image nil))
+    ;; Fallback alt is laid out as ordinary text, so it is not painted again here.
+    (when (image-alt-fallback-text el)
+      (return-from paint-image nil))
     (multiple-value-bind (x y w h) (image-content-rect box)
       (multiple-value-bind (surface density) (element-image-surface el)
         (cond

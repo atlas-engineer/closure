@@ -10069,6 +10069,54 @@ mono two</pre>")
            (and own
                 (eq (closure.engine::computed-float (closure.engine::box-style own)) :none)))))
 
+(defun test-input-image-inline-alt ()
+  (flet ((text-box (root word)
+           (let ((found nil))
+             (labels ((walk (b)
+                        (when b
+                          (when (and (eq (closure.engine::box-kind b) :text)
+                                     (string= (or (closure.engine::box-text b) "") word))
+                            (setf found b)
+                            (return-from walk))
+                          (dolist (c (closure.engine::box-children b))
+                            (unless found (walk c))))))
+               (walk root))
+             found)))
+    (let* ((css "body{margin:0} div{width:72px;font:16px monospace;line-height:16px}
+                 input{font:16px monospace;line-height:16px;margin:0}")
+           (inline (closure.engine:layout-html
+                    "<div id='d'><input id='i' type='image' alt='Go' style='display:inline'> now</div>"
+                    :width 200 :height 60 :stylesheet css))
+           (wrapped (closure.engine:layout-html
+                     "<div id='d'><input id='i' type='image' alt='alpha beta gamma' style='display:inline'> tail</div>"
+                     :width 200 :height 80 :stylesheet css))
+           (atomic (closure.engine:layout-html
+                    "<div id='d'><input id='i' type='image' alt='alpha beta gamma delta'></div>"
+                    :width 200 :height 80 :stylesheet css))
+           (sized (closure.engine:layout-html
+                   "<input id='i' type='image' alt='alpha beta' width='40' height='18'>"
+                   :width 200 :height 40 :stylesheet "body{margin:0}"))
+           (go (text-box inline "Go"))
+           (now (text-box inline "now"))
+           (alpha (text-box wrapped "alpha"))
+           (tail (text-box wrapped "tail"))
+           (box (closure.engine:find-box atomic "i"))
+           (sized-box (closure.engine:find-box sized "i")))
+      (check "inline image-button alt boxes" (and go now alpha tail box sized-box))
+      (check "display:inline lets image-button alt share a line with the following text"
+             (and go now
+                  (~ (closure.engine:box-y go) (closure.engine:box-y now) 1d0)
+                  (> (closure.engine:box-x now) (closure.engine:box-x go))))
+      (check "long inline image-button alt wraps and the following text continues after it"
+             (and alpha tail
+                  (> (closure.engine:box-y tail) (+ (closure.engine:box-y alpha) 8d0))))
+      (check "a default image button wraps fallback alt inside its own box"
+             (and box (> (closure.engine:box-height box) 24d0)))
+      (check "a sized missing image button keeps its replaced box"
+             (and sized-box
+                  (~ (closure.engine:box-width sized-box) 40d0 1d0)
+                  (~ (closure.engine:box-height sized-box) 18d0 1d0))))))
+
 (defun test-input-border-radius ()
   (let* ((html "<input id='round' style='margin:0;width:80px;height:40px;padding:0;border:8px solid #000;border-radius:40px;background:#fff'>
                 <input id='square' style='margin:0;width:80px;height:40px;padding:0;border:8px solid #000;background:#fff'>")
@@ -12767,6 +12815,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-row-group-align)
   (test-input-image-align)
   (test-input-image-align-right)
+  (test-input-image-inline-alt)
   (test-input-border-radius)
   (test-replaced-align)
   (test-iframe-margin)

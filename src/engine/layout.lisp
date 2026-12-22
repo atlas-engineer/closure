@@ -85,6 +85,24 @@ is 19.92, and Chromium lays that out as 19.90625."
   (and (string-equal (dom-attr element "hidden") "until-found")
        (eq (style-value (dom-element-style element) :content-visibility) :hidden)))
 
+(defun image-button-p (el)
+  (and (dom-element-p el)
+       (string-equal (dom-element-tag el) "input")
+       (string-equal (trim-ws (or (dom-attr el "type") "")) "image")))
+
+(defun image-alt-fallback-text (el)
+  "Alt text for an image button whose image is not shown and whose size is auto.
+NIL when the control still paints as a replaced image or a broken-image box."
+  (when (image-button-p el)
+    (let ((alt (dom-attr el "alt"))
+          (style (dom-element-style el)))
+      (when (and alt (plusp (length alt))
+                 (null (nth-value 0 (element-image-surface el)))
+                 (or (null style)
+                     (and (eq (computed-width style) :auto)
+                          (eq (computed-height style) :auto))))
+        alt))))
+
 (defun flow-nodes (element)
   ;; Keep the element's box, but don't size it from descendants or pseudo-elements.
   ;; An object's children are fallback content only if its image fails to load.
@@ -92,6 +110,11 @@ is 19.92, and Chromium lays that out as 19.90625."
             (and (string= (dom-element-tag element) "object")
                  (element-image-surface element)))
     (return-from flow-nodes nil))
+  ;; A missing image button represents its alt text, so that text can wrap.
+  (let ((alt (image-alt-fallback-text element)))
+    (when alt
+      (return-from flow-nodes
+        (list (make-dom-text :parent element :text alt)))))
   (let ((out nil))
     (labels ((add-generated (text style)
                (when (and text (not (string= text "")))
@@ -1192,8 +1215,9 @@ the HTML align attribute."
                                              flow-started t)
                                        (incf flow-y (+ gap (box-h cb)))
                                        (push cb kids)))))))))))
-                (unless (member (dom-element-tag el) '("svg" "input" "select" "textarea")
-                                :test #'string=)
+                (unless (and (member (dom-element-tag el) '("svg" "input" "select" "textarea")
+                                     :test #'string=)
+                             (not (image-alt-fallback-text el)))
                   (dolist (n (flow-nodes el)) (take n)))
                 (flush-inline)
                 (if (and (eq (computed-height style) :auto)
@@ -1291,9 +1315,9 @@ the HTML align attribute."
                           (when first (translate-box first dx 0d0))))))
                   (when (string= (dom-element-tag el) "fieldset")
                     (place-fieldset-legend box))
-                  (when (or (member (dom-element-tag el) '("img" "embed") :test #'string=)
-                            (and (string= (dom-element-tag el) "input")
-                                 (string-equal (or (dom-attr el "type") "") "image")))
+                  (when (and (or (member (dom-element-tag el) '("img" "embed") :test #'string=)
+                                 (image-button-p el))
+                             (not (image-alt-fallback-text el)))
                     (apply-image-size box el avail-w avail-h))
                   (when (string= (dom-element-tag el) "svg")
                     (apply-svg-size box el avail-w avail-h))
@@ -1393,7 +1417,9 @@ the HTML align attribute."
                           (setf (box-baseline box)
                                 (cond
                                   ;; A slider, checkbox, or radio sits on the baseline.
-                                  ((member type '("range" "checkbox" "radio" "image") :test #'string=)
+                                  ((or (member type '("range" "checkbox" "radio") :test #'string=)
+                                       (and (string= type "image")
+                                            (not (image-alt-fallback-text el))))
                                    (box-h box))
                                   ;; A color input keeps the text field's 6px under the baseline.
                                   ((string= type "color")
@@ -1501,6 +1527,7 @@ is not applied again. Returns top, right, bottom, left."
         (el (box-element item))
         (tag (string-downcase (or (box-tag item) ""))))
     (if (and st
+             (not (eq (box-kind item) :text))
              (or (member tag '("img" "image" "object" "embed" "marquee") :test #'string=)
                  (and el (string= tag "input")
                       (member (string-downcase (or (dom-attr el "type") ""))
@@ -3287,6 +3314,19 @@ character of PARAGRAPH, or LTR when none is found."
                    ((dom-element-p n)
                     (cond
                       ((eq (computed-display (dom-element-style n)) :none))
+                      ((image-alt-fallback-text n)
+                       (let ((st (dom-element-style n))
+                             (alt (image-alt-fallback-text n)))
+                         (if (eq (computed-display st) :inline)
+                             (progn
+                               (let ((before (generated-text (dom-element-before-style n) n))
+                                     (after (generated-text (dom-element-after-style n) n)))
+                                 (when before
+                                   (feed-words before (or (dom-element-before-style n) st) n))
+                                 (feed-words alt st n)
+                                 (when after
+                                   (feed-words after (or (dom-element-after-style n) st) n))))
+                             (emit-atomic n))))
                       ((embed-replaced-p n)
                        (emit-atomic n))
                       ((and (string-equal (dom-element-tag n) "object")
@@ -3371,6 +3411,12 @@ character of PARAGRAPH, or LTR when none is found."
                      ((dom-element-p child)
                       (cond
                         ((eq (computed-display (dom-element-style child)) :none))
+                        ((image-alt-fallback-text child)
+                         (if (eq (computed-display (dom-element-style child)) :inline)
+                             (feed-words (reverse (image-alt-fallback-text child))
+                                         (dom-element-style child)
+                                         child)
+                             (emit-atomic child)))
                         ((embed-replaced-p child) (emit-atomic child))
                         ((and (string-equal (dom-element-tag child) "object")
                               (not (object-fallback-p child)))
