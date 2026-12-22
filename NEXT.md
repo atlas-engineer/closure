@@ -641,7 +641,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/details/exclusive-group`: Keep only the first open details element in each named group
 - `html/link/rel-token`: Match stylesheet as a complete case-insensitive link rel token
 - `html/link/media`: Honor media queries on linked stylesheets
+- `html/link/disabled`: Skip loading linked stylesheets when the disabled attribute is present
 
 ## Next
 
-1. `html/link/disabled`
+1. `html/style/media`

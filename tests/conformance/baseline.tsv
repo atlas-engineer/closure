@@ -4,7 +4,7 @@ html/summary/only-first-has-marker	PASS
 html/details/exclusive-group	PASS
 html/link/rel-token	PASS
 html/link/media	PASS
-html/link/disabled	FAIL
+html/link/disabled	PASS
 html/style/media	FAIL
 html/style/non-css	FAIL
 html/base/first-href	FAIL

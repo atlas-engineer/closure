@@ -8969,6 +8969,21 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
       (check "blank link media applies at any width"
              (~ (target-width " &#9; " 180) 60d0)))))
 
+(defun test-link-disabled ()
+  (uiop:with-temporary-file (:pathname path :stream out :type "css")
+    (write-string "#target { width: 60px }" out)
+    (finish-output out)
+    (flet ((width (attrs)
+             (let* ((html (format nil "<style>#target { width: 90px }</style>
+                                       <link rel=stylesheet ~a href='file://~a'><div id=target>x</div>"
+                                  attrs (namestring path)))
+                    (root (closure.engine:layout-html html :width 200)))
+               (closure.engine:box-width (closure.engine:find-box root "target")))))
+      (check "data-disabled leaves the linked stylesheet enabled"
+             (~ (width "data-disabled='true'") 60d0))
+      (check "disabled='false' still disables the link and preserves earlier rules"
+             (~ (width "disabled='false'") 90d0)))))
+
 (defun run-tests ()
   (format t "~&Closure engine tests~%")
   (test-javascript)
@@ -8998,6 +9013,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-external-css)
   (test-link-rel-whitespace)
   (test-link-media)
+  (test-link-disabled)
   (test-lisp-script)
   (test-scroll-and-hit)
   (test-window-scroll)
