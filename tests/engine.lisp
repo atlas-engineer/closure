@@ -1626,6 +1626,28 @@
       (check "a 2x descriptor is skipped on this screen"
              (not (red-p two))))))
 
+(defun test-srcset-density-correction ()
+  (uiop:with-temporary-file (:pathname png :type "png")
+    (write-solid-png png 30 15 1d0 0d0 0d0)
+    (let* ((html (format nil "<picture><source srcset='~A 3x, ~A 1.5x'>
+                               <img id='pic' srcset='~A 2x'></picture>
+                             <img id='plain' src='~A'>
+                             <img id='sized' srcset='~A 1.5x' style='width:42px'>"
+                         png png png png png))
+           (root (closure.engine:layout-html html :width 200 :height 100))
+           (pic (closure.engine:find-box root "pic"))
+           (plain (closure.engine:find-box root "plain"))
+           (sized (closure.engine:find-box root "sized")))
+      (check "picture uses the selected source's fractional density"
+             (and pic (= 20 (closure.engine:box-width pic))
+                  (= 10 (closure.engine:box-height pic))))
+      (check "the same bitmap without a descriptor retains its pixel size"
+             (and plain (= 30 (closure.engine:box-width plain))
+                  (= 15 (closure.engine:box-height plain))))
+      (check "density leaves a CSS width and the intrinsic ratio intact"
+             (and sized (= 42 (closure.engine:box-width sized))
+                  (= 21 (closure.engine:box-height sized)))))))
+
 (defun test-srcset-sizes ()
   (let* ((png (fixture-url "square.png"))
          (html (format nil "<img id='a' srcset='~A 100w, /tmp/closure-does-not-exist.png 800w' sizes='(max-width: 200px) 50px, 900px' width='40' height='20'>"
@@ -9428,6 +9450,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-iframe-src)
   (test-iframe-srcdoc)
   (test-srcset-density)
+  (test-srcset-density-correction)
   (test-srcset-sizes)
   (test-srcset-width)
   (test-img-srcset)

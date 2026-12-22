@@ -263,7 +263,7 @@ A sizes list uses the first source size whose media condition matches."
           (t b))))
 
 (defun select-srcset (srcset &optional sizes)
-  "The srcset URL Chromium would pick for the current viewport."
+  "Return the selected (url width density) candidate for the current viewport."
   (let ((cands (srcset-candidates srcset)))
     (when cands
       (if (some #'second cands)
@@ -271,14 +271,14 @@ A sizes list uses the first source size whose media condition matches."
                  (fits (remove-if (lambda (c)
                                     (or (null (second c)) (< (second c) slot)))
                                   cands)))
-            (car (if fits
-                     (reduce (lambda (a b)
-                               (if (<= (second a) (second b)) a b))
-                             fits)
-                     (reduce (lambda (a b)
-                               (if (>= (or (second a) 0) (or (second b) 0)) a b))
-                             cands))))
-          (car (reduce #'closer-density cands))))))
+            (if fits
+                (reduce (lambda (a b)
+                          (if (<= (second a) (second b)) a b))
+                        fits)
+                (reduce (lambda (a b)
+                          (if (>= (or (second a) 0) (or (second b) 0)) a b))
+                        cands)))
+          (reduce #'closer-density cands)))))
 
 (defun source-type-ok (type)
   "Accept an omitted or empty type, or a supported image MIME type without regard to parameters."
@@ -289,7 +289,7 @@ A sizes list uses the first source size whose media condition matches."
                   "image/jpeg" "image/jpg" "image/pjpeg")
                 :test #'string-equal))))
 
-(defun picture-source-url (el)
+(defun picture-source-candidate (el)
   "The first matching picture source before this img, or NIL."
   (let ((parent (and (dom-element-p el) (dom-node-parent el))))
     (when (and (dom-element-p parent)
@@ -300,42 +300,47 @@ A sizes list uses the first source size whose media condition matches."
                    (string-equal (dom-element-tag c) "source"))
           (let ((media (string-trim '(#\space #\newline #\tab #\return)
                                     (or (dom-attr c "media") "")))
-                (url (select-srcset (dom-attr c "srcset") (dom-attr c "sizes"))))
-            (when (and url
+                (candidate (select-srcset (dom-attr c "srcset") (dom-attr c "sizes"))))
+            (when (and candidate
                        (source-type-ok (dom-attr c "type"))
                        (or (zerop (length media))
                            (media-matches media *viewport-width* *viewport-height*)))
-              (return-from picture-source-url url))))))))
+              (return-from picture-source-candidate candidate))))))))
 
 (defun image-url (el)
-  "The URL to paint for an image, object, or embed."
+  "Return the selected URL and its number of image pixels per CSS pixel."
   (when (dom-element-p el)
-    (cond
-      ((string-equal (dom-element-tag el) "object")
-       (when (source-type-ok (dom-attr el "type"))
-         (trim-ws (dom-attr el "data"))))
-      ((member (dom-element-tag el) '("img" "image") :test #'string-equal)
-       (or (picture-source-url el)
-           (select-srcset (dom-attr el "srcset") (dom-attr el "sizes"))
-           (dom-attr el "src")))
-      (t (dom-attr el "src")))))
+    (let* ((tag (dom-element-tag el))
+           (candidate (and (member tag '("img" "image") :test #'string-equal)
+                           (or (picture-source-candidate el)
+                               (select-srcset (dom-attr el "srcset") (dom-attr el "sizes")))))
+           (density (third candidate))
+           (url (cond (candidate (first candidate))
+                      ((string-equal tag "object")
+                       (when (source-type-ok (dom-attr el "type"))
+                         (dom-attr el "data")))
+                      (t (dom-attr el "src")))))
+      (values (trim-ws url) (if (and density (plusp density)) density 1d0)))))
 
 (defun element-image-surface (el)
-  (let ((path (image-pathname (image-url el))))
-    (and path (load-image-surface path))))
+  (multiple-value-bind (src density) (image-url el)
+    (let ((path (image-pathname src)))
+      (values (and path (load-image-surface path)) density))))
 
 (defun apply-image-size (box el avail-w avail-h)
-  "Size an img from CSS, then HTML width/height, then the file's intrinsic pixels.
+  "Size an img from CSS, then HTML width/height, then its density-corrected size.
 A replaced image does not stretch to the container the way an ordinary block does."
-  (let* ((style (box-style box))
-         (src (string-trim '(#\space #\newline #\tab #\return)
-                           (or (image-url el) "")))
-         (path (image-pathname src))
-         (attr-w (attr-px el "width"))
-         (attr-h (attr-px el "height")))
-    (multiple-value-bind (iw ih) (and path (image-intrinsic-size path))
-      (let ((spec-w (definite-length (computed-width style) avail-w))
-            (spec-h (definite-length (computed-height style) avail-h)))
+  (multiple-value-bind (src density) (image-url el)
+    (multiple-value-bind (iw ih)
+        (let ((path (image-pathname src)))
+          (and path (image-intrinsic-size path)))
+      (when (and iw ih)
+        (setf iw (/ iw density) ih (/ ih density)))
+      (let* ((style (box-style box))
+             (attr-w (attr-px el "width"))
+             (attr-h (attr-px el "height"))
+             (spec-w (definite-length (computed-width style) avail-w))
+             (spec-h (definite-length (computed-height style) avail-h)))
         (unless (or iw ih attr-w attr-h spec-w spec-h)
           ;; A src that does not load collapses. Alt text sizes an image
           ;; that has no src.

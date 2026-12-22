@@ -651,7 +651,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/br`: Respect line-height across breaks without applying an inline block's vertical alignment to its text.
 - `html/source`: Match picture source MIME types exactly and ignore parameters
 - `html/object`: Suppress object fallback content when its image loads successfully
+- `html/img/density-correction`: Apply selected srcset density to intrinsic image sizing and painting
 
 ## Next
 
-1. `html/img/density-correction`
+1. `html/img/sizes`
