@@ -661,7 +661,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/colgroup`: Paint column group backgrounds per originating cell beneath child columns
 - `html/tr`: Paint table row backgrounds per cell while preserving cell overrides and border spacing
 - `html/input/search`: Strip carriage returns and line feeds from search input values
+- `html/input/tel`: Strip carriage returns and newlines from telephone input values
 
 ## Next
 
-1. `html/input/tel`
+1. `html/input/url`

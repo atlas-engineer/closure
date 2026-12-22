@@ -98,7 +98,7 @@
       ((string= tag "input")
        (let ((type (string-downcase (or (dom-attr el "type") "text"))))
          (cond
-           ((string= type "search")
+           ((member type '("search" "tel") :test #'string=)
             (remove-if (lambda (c) (member c '(#\return #\newline)))
                        (or (dom-attr el "value") "")))
            ((member type '("checkbox" "radio") :test #'string=)

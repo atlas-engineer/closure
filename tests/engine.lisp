@@ -1353,6 +1353,14 @@
            (and (equal " ab " (closure.engine::form-control-value el))
                 (equal " ab " (closure.engine::control-label el))))))
 
+(defun test-tel-input-value ()
+  (let* ((root (closure.engine:layout-html
+                "<input id=phone type=TeL value=' +1 (20&#10;2) 555-&#13;&#10;0123 '>"
+                :width 300 :height 80))
+         (el (closure.engine::box-element (closure.engine:find-box root "phone"))))
+    (check "a tel value drops LF and CRLF but preserves spaces and punctuation"
+           (equal " +1 (202) 555-0123 " (closure.engine::control-label el)))))
+
 (defun test-inline-image-baseline ()
   (let ((png "/tmp/closure-inline-img.png"))
     (write-solid-png png 8 8 0.8d0 0.1d0 0.1d0)
@@ -9332,6 +9340,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-form-metrics)
   (test-form-controls)
   (test-search-input-value)
+  (test-tel-input-value)
   (test-external-css)
   (test-link-rel-whitespace)
   (test-link-media)
