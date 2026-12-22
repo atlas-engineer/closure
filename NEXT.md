@@ -6,20 +6,27 @@ and, later, an OS window. Do not move those layers into C, C++, Rust, Node, or
 an existing browser engine. Page scripts run in the Lisp interpreter.
 Do not add Chromium, WebKit, Gecko, or a Node replay path.
 
+Use `scripts/closure-loop.sh` for fresh, single-feature sessions. The next
+failing case comes from `python3 tests/conformance/check.py --next`: all HTML
+before CSS, including the local Web Platform Tests when configured. The
+driver handles validation, screenshots, updating these notes and local commits.
+
 Each pass:
 
 1. Read this file.
 2. Implement the single highest item under Next that is not done.
 3. Add or extend a test in `tests/engine.lisp`.
-4. Run `(asdf:test-system :closure/engine)` and do not leave it failing.
+4. Turn the named case from failing to passing. Run the whole validation
+   gate, including `(asdf:test-system :closure/engine)`, without regressions.
 5. Render `screenshots/page.html` to a new timestamped PNG in `screenshots/`
    and keep the older shots.
 6. Move the finished item to Done with one line on what landed.
 7. Leave the next unfinished item at the top of Next.
 8. Commit the pass.
 
-Stop the loop only when the done condition below is met. A finished pass is
-not a reason to stop.
+Pause if API usage is above 95%, usage is unavailable, validation fails,
+or the worktree needs review. Passing the configured cases is a checkpoint,
+not proof of complete standards coverage.
 
 Done when a real document — HTML, CSS, images, and script — paints correctly
 from the Lisp engine without calling Node or another browser engine.
@@ -632,5 +639,4 @@ from the Lisp engine without calling Node or another browser engine.
 
 ## Next
 
-1. The done condition is not met. The tags that paint are on the sample
-   page, but a real document still needs more of the web than this viewport.
+1. `html/details/first-summary`

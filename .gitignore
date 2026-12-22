@@ -1,0 +1,4 @@
+# Local dependencies and test-runner caches
+/ocicl/
+/ocicl.csv
+/tests/conformance/__pycache__/

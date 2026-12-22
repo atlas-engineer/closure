@@ -46,3 +46,57 @@ lays the box tree out, and paints with Cairo.
 (closure.engine:render-html "<h1>Hello</h1>" :output #p"/tmp/page.png")
 (asdf:test-system :closure/engine)
 #+end_src
+
+** Test-driven renderer loop
+
+From the checkout root, use SBCL with the ASDF dependencies of
+=closure/engine= and =cl-html5-parser-tests=, Cairo and Python 3.10+:
+
+#+begin_src sh
+python3 tests/conformance/check.py             # regression gate
+python3 tests/conformance/check.py --next      # first outstanding test ID
+python3 tests/conformance/check.py --case html/details/first-summary
+python3 tests/conformance/check.py --strict    # require no outstanding cases
+python3 tests/conformance/test_gate.py         # test the gate, no agent calls
+#+end_src
+
+The default gate compares each test with =tests/conformance/baseline.tsv=.
+FAIL is a known behavioral gap; ERROR is an exception or timeout. Neither
+counts as a pass. Missing tests, lost passes and new errors block progress.
+The full run also requires html5lib tokenizer/tree-construction tests and
+=asdf:test-system :closure/engine= to succeed headlessly. Run only one full
+suite at a time: the older tests use fixed localhost ports and temporary files.
+
+The core tests exercise HTML elements (including legacy ones), input states,
+CSS selectors, cascade, layout and painting. Each property has a value parsing
+probe and an =@supports= positive/negative pair. Parsing is not painting.
+=python3 tests/conformance/import.py= refreshes the element and property
+fixtures from W3C Webref's =@webref/elements= 2.9.2 and =@webref/css= 8.8.4.
+Routine runs use the checked-in fixtures, not the network.
+
+To add a local [[https://web-platform-tests.org/][Web Platform Tests]] checkout, pin its revision, then run:
+
+#+begin_src sh
+python3 tests/conformance/import.py --wpt /path/to/wpt --output "$(git rev-parse --git-path closure-wpt.tsv)"
+python3 tests/conformance/check.py --init
+#+end_src
+
+This adds a worktree-local manifest and baseline, used automatically in all
+subsequent full runs. Keep that checkout unchanged. The adapter extracts
+literal CSS valid/invalid declarations and static HTML/CSS single-reference
+matches and mismatches. Closure paints both sides at 800x600; two blank
+pages cannot pass a match. There is no browser fallback. Scripted, resource-
+dependent, manual and fuzzy reftests are outside this adapter. The suite
+measures specific assertions, not exhaustive standards compliance.
+
+Start =scripts/closure-loop.sh= in a clean Git checkout with =grok=,
+=cursor-usage=, GNU =timeout= and =flock= installed. Use =--once= for one
+feature or =--usage= to check the API guard only. Each pass starts a fresh
+headless session for one red case, HTML before CSS. The driver checks the
+case before and after, runs the full gate, records gains with =--advance ID=,
+renders the sample page and makes a local commit following =NEXT.md=. It
+never pushes. An error stops the loop with the changes available for review.
+Logs are under =$(git rev-parse --git-path closure-loop)=. To stop between
+passes, create a file named =stop= there; remove it to resume. Usage is
+checked before every worker; an unreadable API meter or usage above 95%
+prevents the next launch.

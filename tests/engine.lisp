@@ -4,6 +4,11 @@
 
 (in-package :closure.engine.tests)
 
+(defun fixture-url (name)
+  (format nil "file://~A"
+          (namestring (asdf:system-relative-pathname :closure/engine
+                                                     (concatenate 'string "screenshots/" name)))))
+
 (defun ~ (a b &optional (eps 1.5d0))
   (<= (abs (- (float a 1d0) (float b 1d0))) eps))
 
@@ -1448,7 +1453,7 @@
              (and (red-p own 24 24) (not (red-p own 4 4)))))))
 
 (defun test-frame-margin ()
-  (let* ((doc "file:///home/jmercouris/Source/closure/screenshots/frame.html")
+  (let* ((doc (fixture-url "frame.html"))
          (author "/tmp/closure-engine-frame-margin.html")
          (out "/tmp/closure-engine-frame-margin.png"))
     (with-open-file (s author :direction :output :if-exists :supersede :if-does-not-exist :create)
@@ -1474,8 +1479,8 @@
                (and (red-p own 32 32) (not (red-p own 22 6))))))))
 
 (defun test-frame-src ()
-  (let* ((png "file:///home/jmercouris/Source/closure/screenshots/square.png")
-         (doc "file:///home/jmercouris/Source/closure/screenshots/frame.html")
+  (let* ((png (fixture-url "square.png"))
+         (doc (fixture-url "frame.html"))
          (out "/tmp/closure-engine-frame-src.png")
          (html (format nil "<frameset cols='100,*'><frame id='a' src='~A'></frame><frame id='b' src='~A'></frame></frameset>"
                       png doc))
@@ -1503,7 +1508,7 @@
              (and (> r 180) (< g 40) (< b 40))))))
 
 (defun test-iframe-image ()
-  (let* ((url "file:///home/jmercouris/Source/closure/screenshots/square.png")
+  (let* ((url (fixture-url "square.png"))
          (out "/tmp/closure-engine-iframe-image.png")
          (html (format nil "<iframe id='f' src='~A' width='80' height='40'></iframe>" url))
          (root (closure.engine:render-html html :width 200 :height 80 :output out
@@ -1524,7 +1529,7 @@
              (and (> r 240) (> g 240) (> b 240))))))
 
 (defun test-object-html ()
-  (let* ((url "file:///home/jmercouris/Source/closure/screenshots/frame.html")
+  (let* ((url (fixture-url "frame.html"))
          (out "/tmp/closure-engine-object-html.png")
          (html (format nil "<object id='o' data='~A' width='80' height='40'></object>
                          <embed id='e' src='~A' width='80' height='40'>"
@@ -1600,7 +1605,7 @@
              (and (> r 240) (> g 240) (> b 240))))))
 
 (defun test-srcset-density ()
-  (let* ((png "file:///home/jmercouris/Source/closure/screenshots/square.png")
+  (let* ((png (fixture-url "square.png"))
          (out "/tmp/closure-engine-srcset-density.png")
          (html (format nil "<img id='a' srcset='/tmp/closure-does-not-exist.png 2x, ~A 1x' width='40' height='20'>
                          <img id='b' srcset='~A 2x, /tmp/closure-does-not-exist.png 1x' width='40' height='20'>"
@@ -1622,7 +1627,7 @@
              (not (red-p two))))))
 
 (defun test-srcset-sizes ()
-  (let* ((png "file:///home/jmercouris/Source/closure/screenshots/square.png")
+  (let* ((png (fixture-url "square.png"))
          (html (format nil "<img id='a' srcset='~A 100w, /tmp/closure-does-not-exist.png 800w' sizes='(max-width: 200px) 50px, 900px' width='40' height='20'>"
                       png)))
     (labels ((red-p (viewport)
@@ -1642,7 +1647,7 @@
              (not (red-p 500))))))
 
 (defun test-srcset-width ()
-  (let* ((png "file:///home/jmercouris/Source/closure/screenshots/square.png")
+  (let* ((png (fixture-url "square.png"))
          (html (format nil "<img id='a' srcset='~A 100w, /tmp/closure-does-not-exist.png 800w' width='40' height='20'>"
                       png)))
     (labels ((red-p (viewport)
@@ -1662,7 +1667,7 @@
              (not (red-p 500))))))
 
 (defun test-img-srcset ()
-  (let* ((png "file:///home/jmercouris/Source/closure/screenshots/square.png")
+  (let* ((png (fixture-url "square.png"))
          (out "/tmp/closure-engine-srcset.png")
          (html (format nil "<img id='a' src='/tmp/closure-does-not-exist.png' srcset='~A 100w' width='40' height='20'>
                          <img id='b' srcset='~A' width='40' height='20'>"
@@ -1686,7 +1691,7 @@
              (and (> r 180) (< g 40) (< bcol 40))))))
 
 (defun test-picture-source ()
-  (let* ((png "file:///home/jmercouris/Source/closure/screenshots/square.png")
+  (let* ((png (fixture-url "square.png"))
          (out "/tmp/closure-engine-picture.png")
          (html (format nil "<picture><source srcset='~A' media='(min-width:1px)'><img id='a' src='/tmp/closure-does-not-exist.png' width='40' height='20' alt='no'></picture>
                         <picture><source srcset='~A' type='image/avif'><img id='b' src='/tmp/closure-does-not-exist.png' width='40' height='20'></picture>"
@@ -1712,7 +1717,7 @@
 (defun test-video-poster ()
   (let* ((out "/tmp/closure-engine-video-poster.png")
          (root (closure.engine:render-html
-                "<video id='v' poster='file:///home/jmercouris/Source/closure/screenshots/square.png' width='40' height='20'></video>"
+                (format nil "<video id='v' poster='~A' width='40' height='20'></video>" (fixture-url "square.png"))
                 :width 80 :height 40 :output out
                 :stylesheet "body{margin:0}"))
          (box (closure.engine:find-box root "v")))
@@ -1737,7 +1742,7 @@
 (defun test-object-image ()
   (let* ((out "/tmp/closure-engine-object-image.png")
          (root (closure.engine:render-html
-                "<object id='o' data='file:///home/jmercouris/Source/closure/screenshots/square.png' width='40' height='20'>Z</object>"
+                (format nil "<object id='o' data='~A' width='40' height='20'>Z</object>" (fixture-url "square.png"))
                 :width 80 :height 40 :output out
                 :stylesheet "body{margin:0}"))
          (box (closure.engine:find-box root "o")))
@@ -3628,9 +3633,9 @@ b</div>"
                (and css-off top-off (~ css-off top-off 1d0)))))))
 
 (defun test-align-attr ()
-  (let* ((html "<div id='d' align='center' style='width:200px'><span id='w'>Hi</span></div>
+  (let* ((html (format nil "<div id='d' align='center' style='width:200px'><span id='w'>Hi</span></div>
                 <table id='t' align='center'><tr><td id='c' align='right' style='width:80px'>X</td></tr></table>
-                <img id='i' align='right' src='file:///home/jmercouris/Source/closure/screenshots/square.png' width='20' height='20'>")
+                <img id='i' align='right' src='~A' width='20' height='20'>" (fixture-url "square.png")))
          (root (closure.engine:layout-html html :width 200
                                           :stylesheet "body{margin:0}"))
          (word (closure.engine:find-box root "w"))
@@ -3986,7 +3991,7 @@ b</div>"
      "<embed src='square.png' width='40' height='20'>"
      :width 80 :height 40
      :stylesheet "body{margin:0}"
-     :base "file:///home/jmercouris/Source/closure/screenshots/page.html"
+     :base (fixture-url "page.html")
      :output path)
     (multiple-value-bind (r g b) (png-rgb path 10 10)
       (check "an embed paints its image" (and (> r 180) (< g 40) (< b 40))))))
@@ -3996,7 +4001,7 @@ b</div>"
                 "<embed id='e0' width='40' height='20'><embed id='e2' src='square.png'><embed id='e3' src='square.png' width='40' height='20'><iframe id='f0'></iframe><iframe id='f1' width='80' height='40'></iframe><iframe id='f2' width='80' height='40'></iframe><object id='o1' width='70' height='25'></object>"
                 :width 1024 :height 200
                 :stylesheet "body{margin:0} iframe#f2{width:50px;height:30px}"
-                :base "file:///home/jmercouris/Source/closure/screenshots/page.html"))
+                :base (fixture-url "page.html")))
          (empty (closure.engine:find-box root "e0"))
          (intrinsic (closure.engine:find-box root "e2"))
          (sized (closure.engine:find-box root "e3"))
@@ -4027,7 +4032,7 @@ b</div>"
 two</plaintext></body></html>"
                 :width 1024 :height 300
                 :stylesheet "body{margin:0}"
-                :base "file:///home/jmercouris/Source/closure/screenshots/page.html"))
+                :base (fixture-url "page.html")))
          (tt (closure.engine:find-box root "tt"))
          (blink (closure.engine:find-box root "bl"))
          (image (closure.engine:find-box root "im"))
@@ -4407,7 +4412,7 @@ two</xmp><p id='n' style='width:40px'><nobr id='nb'>nobr text</nobr></p>"
 (defun test-image-input ()
   (let* ((path "/tmp/closure-engine-image-input.png")
          (root (closure.engine:render-html
-                "<input id='i' type='image' src='file:///home/jmercouris/Source/closure/screenshots/square.png' alt='go'>"
+                (format nil "<input id='i' type='image' src='~A' alt='go'>" (fixture-url "square.png"))
                 :width 80 :height 40
                 :stylesheet "body{margin:0}"
                 :output path))
@@ -7236,7 +7241,7 @@ mono two</pre>")
                 (~ (funcall w "w") 80d0)))))
 
 (defun test-input-image-percent ()
-  (let* ((src "file:///home/jmercouris/Source/closure/screenshots/square.png")
+  (let* ((src (fixture-url "square.png"))
          (root (closure.engine:layout-html
                 (format nil "<div style='width:200px;height:80px'>
                    <input id='both' type='image' src='~A' width='50%' height='25%'>
@@ -7323,7 +7328,7 @@ mono two</pre>")
                 (~ (closure.engine:box-height own) 12d0)))))
 
 (defun test-img-percent-height ()
-  (let* ((png "file:///home/jmercouris/Source/closure/screenshots/square.png")
+  (let* ((png (fixture-url "square.png"))
          (root (closure.engine:layout-html
                 (format nil "<div style='height:40px'><img id='i' src='~A' width='10' height='50%'><img id='own' src='~A' width='10' height='50%' style='height:8px'></div>"
                        png png)
@@ -7339,7 +7344,7 @@ mono two</pre>")
            (~ (closure.engine:box-height own) 8d0))))
 
 (defun test-img-percent ()
-  (let* ((png "file:///home/jmercouris/Source/closure/screenshots/square.png")
+  (let* ((png (fixture-url "square.png"))
          (root (closure.engine:layout-html
                 (format nil "<div style='width:200px'><img id='i' src='~A' width='50%' height='10'><img id='own' src='~A' width='50%' style='width:40px' height='10'></div>"
                        png png)
@@ -7476,7 +7481,7 @@ mono two</pre>")
                 (~ (closure.engine::computed-mr a) 12d0)))))
 
 (defun test-row-group-background ()
-  (let* ((png "file:///home/jmercouris/Source/closure/screenshots/square.png")
+  (let* ((png (fixture-url "square.png"))
          (out "/tmp/closure-engine-rowgroup-bg.png")
          (html (format nil "<table cellspacing='0'><thead bgcolor='#c00'><tr><td id='a' width='40'>A</td></tr></thead><tbody background='~A'><tr><td id='b' width='40'>B</td></tr></tbody><tfoot bgcolor='#00c'><tr><td id='c' width='40'>C</td></tr></tfoot></table>
                          <table cellspacing='0'><tbody bgcolor='#c00'><tr><td id='own' bgcolor='#0a0' width='40'>D</td></tr></tbody></table>"
@@ -7507,7 +7512,7 @@ mono two</pre>")
       (check "a cell background covers the row group" (green-p own)))))
 
 (defun test-col-background ()
-  (let* ((png "file:///home/jmercouris/Source/closure/screenshots/square.png")
+  (let* ((png (fixture-url "square.png"))
          (out "/tmp/closure-engine-col-bgimg.png")
          (html (format nil "<table cellspacing='0'><col background='~A' width='40'><tr><td id='a'>Hi</td><td id='b'>No</td></tr></table>
                          <table cellspacing='0'><col background='~A' width='40'><tr><td id='own' style='background:#0a0'>Hi</td></tr></table>"
@@ -7633,7 +7638,7 @@ mono two</pre>")
              (and own l (~ (glyph-x own) (glyph-x l) 1d0))))))
 
 (defun test-input-image-align ()
-  (let* ((png "file:///home/jmercouris/Source/closure/screenshots/square.png")
+  (let* ((png (fixture-url "square.png"))
          (root (closure.engine:layout-html
                 (format nil "<p>X<input id='mid' type='image' align='middle' src='~A' width='20' height='20'><img id='im' align='middle' src='~A' width='20' height='20'><input id='left' type='image' align='left' src='~A' width='20' height='20'><input id='top' type='image' align='top' src='~A' width='20' height='20'><input id='own' type='image' align='left' style='float:none' src='~A' width='20' height='20'><input id='va' type='image' align='middle' style='vertical-align:top' src='~A' width='20' height='20'></p>"
                        png png png png png png)
@@ -7656,7 +7661,7 @@ mono two</pre>")
            (and va top (~ (closure.engine:box-y va) (closure.engine:box-y top) 1d0)))))
 
 (defun test-replaced-align ()
-  (let* ((png "file:///home/jmercouris/Source/closure/screenshots/square.png")
+  (let* ((png (fixture-url "square.png"))
          (root (closure.engine:layout-html
                 (format nil "<p>X<object id='om' align='middle' width='20' height='20'></object><img id='im' align='middle' src='~A' width='20' height='20'><embed id='et' align='top' src='~A' width='20' height='20'><iframe id='ib' align='bottom' width='40' height='20'></iframe><iframe id='iab' align='absbottom' width='40' height='20'></iframe><object id='own' align='middle' style='vertical-align:top' width='20' height='20'></object></p>"
                        png png)
@@ -8362,7 +8367,7 @@ mono two</pre>")
                (and (> r 180) (< g 40) (< b 40)))))))
 
 (defun test-image-border ()
-  (let* ((png "file:///home/jmercouris/Source/closure/screenshots/square.png")
+  (let* ((png (fixture-url "square.png"))
          (html (format nil "<img id='a' border='2' width='20' height='20' src='~A'><img id='b' border='0' width='20' height='20' src='~A'><img id='c' border='4' style='border:1px solid #0a0' width='20' height='20' src='~A'>"
                        png png png))
          (path "/tmp/closure-engine-image-border.png")
@@ -8398,7 +8403,7 @@ mono two</pre>")
                (and (< r 40) (< g 40) (< b 40)))))))
 
 (defun test-hspace ()
-  (let* ((png "file:///home/jmercouris/Source/closure/screenshots/square.png")
+  (let* ((png (fixture-url "square.png"))
          (html (format nil "<img id='a' hspace='10' vspace='6' width='20' height='20' src='~A'><span id='t'>x</span><img id='b' hspace='10' style='margin-left:2px' width='20' height='20' src='~A'>" png png))
          (root (closure.engine:layout-html html :width 200 :stylesheet "body{margin:0}"))
          (a (closure.engine:find-box root "a"))
