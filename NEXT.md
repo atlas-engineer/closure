@@ -692,7 +692,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/fieldset/disabled`: Keep first-legend controls enabled in a disabled fieldset.
 - `html/template`: Keep template contents inert so their styles and scripts stay unused.
 - `html/slot/assignment`: Assign named slot content from a declarative shadow root
+- `html/marquee`: Place a marquee using its hspace and vspace margins.
 
 ## Next
 
-1. `html/marquee`
+1. `html/wpt/dom/directionality/bdi-element-invalid-dir.html`

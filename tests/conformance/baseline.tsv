@@ -187,7 +187,7 @@ html/slot	PASS
 html/slot/assignment	PASS
 html/frameset	PASS
 html/frame	PASS
-html/marquee	FAIL
+html/marquee	PASS
 html/applet	PASS
 html/bgsound	PASS
 html/noframes	PASS

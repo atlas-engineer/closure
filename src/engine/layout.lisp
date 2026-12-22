@@ -1012,14 +1012,14 @@ Indented group options count only for a list select."
     (if (numberp a) a (box-w box))))
 
 (defun inline-control-margin (item width)
-  "Margins that join an inline line: checkbox, radio, range, and replaced
-images. Other inline boxes stay at zero so a paragraph margin is not
-applied again. Returns top, right, bottom, left."
+  "Margins that join an inline line: checkbox, radio, range, replaced
+images, and marquee. Other inline boxes stay at zero so a paragraph margin
+is not applied again. Returns top, right, bottom, left."
   (let ((st (box-style item))
         (el (box-element item))
         (tag (string-downcase (or (box-tag item) ""))))
     (if (and st
-             (or (member tag '("img" "image" "object" "embed") :test #'string=)
+             (or (member tag '("img" "image" "object" "embed" "marquee") :test #'string=)
                  (and el (string= tag "input")
                       (member (string-downcase (or (dom-attr el "type") ""))
                               '("checkbox" "radio" "range" "image") :test #'string=))))

@@ -8710,6 +8710,28 @@ mono two</pre>")
            (and (~ (closure.engine::computed-ml a) 2d0)
                 (~ (closure.engine::computed-mr a) 12d0)))))
 
+(defun test-marquee-used-spacing ()
+  (let* ((root (closure.engine:layout-html
+                "<div><marquee id='h' hspace='12' vspace='6' width='80' height='20'>Hi</marquee><span id='t'>x</span></div>
+                 <div><marquee id='a' hspace='12' style='margin-left:2px' width='80'>Hi</marquee></div>"
+                :width 400 :height 80
+                :stylesheet "body{margin:0}"))
+         (h (closure.engine:find-box root "h"))
+         (tail (closure.engine:find-box root "t"))
+         (a (closure.engine:find-box root "a")))
+    (check "used marquee spacing boxes" (and h tail a))
+    (check "hspace and vspace place a marquee"
+           (and (~ (closure.engine:box-x h) 12d0)
+                (~ (closure.engine:box-y h) 6d0)
+                (~ (closure.engine:box-width h) 80d0)
+                (~ (closure.engine:box-height h) 20d0)))
+    (check "the following word starts after the marquee right space"
+           (and h tail
+                (> (closure.engine:box-x tail)
+                   (+ (closure.engine:box-x h) (closure.engine:box-width h) 8d0))))
+    (check "an author margin wins on the used left edge"
+           (and a (~ (closure.engine:box-x a) 2d0)))))
+
 (defun test-row-group-background ()
   (let* ((png (fixture-url "square.png"))
          (out "/tmp/closure-engine-rowgroup-bg.png")
@@ -10736,6 +10758,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-align-middle)
   (test-rowspan-zero)
   (test-marquee-spacing)
+  (test-marquee-used-spacing)
   (test-row-group-background)
   (test-row-background)
   (test-colgroup-background)
