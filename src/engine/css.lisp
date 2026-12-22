@@ -140,6 +140,8 @@
  "margin" "margin-top" "margin-right" "margin-bottom" "margin-left"
  "padding" "padding-top" "padding-right" "padding-bottom" "padding-left"
  "border" "border-width" "border-style" "border-color"
+ "border-image" "border-image-source" "border-image-slice" "border-image-width"
+ "border-image-outset" "border-image-repeat"
  "border-top" "border-right" "border-bottom" "border-left"
  "border-top-width" "border-right-width" "border-bottom-width" "border-left-width"
  "border-top-style" "border-right-style" "border-bottom-style" "border-left-style"
@@ -499,6 +501,8 @@
     (:border-width '(:border-top-width :border-right-width :border-bottom-width :border-left-width))
     (:border-style '(:border-top-style :border-right-style :border-bottom-style :border-left-style))
     (:border-color '(:border-top-color :border-right-color :border-bottom-color :border-left-color))
+    (:border-image '(:border-image-source :border-image-slice :border-image-width
+                     :border-image-outset :border-image-repeat))
     (t nil)))
 
 (defun expand-grid (tokens)
@@ -716,6 +720,201 @@
           (t (return)))))
     (nreverse out)))
 
+(defun parse-border-image-source-token (tokens)
+  "Return (values source rest) for a leading border-image source."
+  (when tokens
+    (let ((tk (car tokens)))
+      (cond
+        ((and (eq (tok-kind tk) :ident) (string= (tok-text tk) "none"))
+         (values :none (cdr tokens)))
+        ((and (eq (tok-kind tk) :function)
+              (member (tok-text tk)
+                      '("linear-gradient" "repeating-linear-gradient" "radial-gradient" "url")
+                      :test #'string=))
+         (multiple-value-bind (inside more) (take-until-rparen (cdr tokens))
+           (cond ((string= (tok-text tk) "url")
+                  (let ((s (find-if (lambda (item)
+                                      (member (tok-kind item) '(:string :ident)))
+                                    inside)))
+                    (when s (values (tok-text s) more))))
+                 ((string= (tok-text tk) "radial-gradient")
+                  (values (cons :radial-gradient (radial-gradient-spec inside)) more))
+                 ((string= (tok-text tk) "repeating-linear-gradient")
+                  (values (cons :repeating-linear-gradient (gradient-stops inside)) more))
+                 (t (values (cons :linear-gradient (gradient-stops inside)) more)))))
+        ((eq (tok-kind tk) :string)
+         (values (tok-text tk) (cdr tokens)))))))
+
+(defun parse-border-image-source (tokens)
+  "border-image-source: none, a URL, or a gradient."
+  (multiple-value-bind (source rest) (parse-border-image-source-token tokens)
+    (when (and source (null rest))
+      source)))
+
+(defun border-image-quad (values)
+  (case (length values)
+    (1 (list (first values) (first values) (first values) (first values)))
+    (2 (list (first values) (second values) (first values) (second values)))
+    (3 (list (first values) (second values) (third values) (second values)))
+    (4 values)))
+
+(defun parse-border-image-slice (tokens)
+  "One to four slice offsets, plus an optional fill keyword."
+  (let ((fill nil) (vals nil) (rest tokens))
+    (loop while rest do
+      (let ((tk (car rest)))
+        (cond
+          ((and (eq (tok-kind tk) :ident) (string= (tok-text tk) "fill"))
+           (setf fill t)
+           (pop rest))
+          ((and (eq (tok-kind tk) :percentage) (< (length vals) 4))
+           (push (cons :% (float (tok-number tk) 1d0)) vals)
+           (pop rest))
+          ((and (eq (tok-kind tk) :number) (< (length vals) 4))
+           (push (float (tok-number tk) 1d0) vals)
+           (pop rest))
+          (t (return)))))
+    (when (and vals (null rest))
+      (list :slice (border-image-quad (nreverse vals)) fill))))
+
+(defun parse-border-image-width-token (tokens)
+  (when tokens
+    (let ((tk (car tokens)))
+      (cond
+        ((and (eq (tok-kind tk) :ident) (string= (tok-text tk) "auto"))
+         (values :auto (cdr tokens)))
+        ((eq (tok-kind tk) :number)
+         (values (float (tok-number tk) 1d0) (cdr tokens)))
+        (t (parse-one-length tokens))))))
+
+(defun parse-border-image-width (tokens)
+  (let ((vals nil) (rest tokens))
+    (loop while (and rest (< (length vals) 4)) do
+      (multiple-value-bind (v more) (parse-border-image-width-token rest)
+        (unless v (return))
+        (push v vals)
+        (setf rest more)))
+    (when (and vals (null rest))
+      (border-image-quad (nreverse vals)))))
+
+(defun parse-border-image-outset-token (tokens)
+  (when tokens
+    (let ((tk (car tokens)))
+      (if (eq (tok-kind tk) :number)
+          (values (float (tok-number tk) 1d0) (cdr tokens))
+          (parse-one-length tokens)))))
+
+(defun parse-border-image-outset (tokens)
+  (let ((vals nil) (rest tokens))
+    (loop while (and rest (< (length vals) 4)) do
+      (multiple-value-bind (v more) (parse-border-image-outset-token rest)
+        (unless v (return))
+        (push v vals)
+        (setf rest more)))
+    (when (and vals (null rest))
+      (border-image-quad (nreverse vals)))))
+
+(defun parse-border-image-repeat (tokens)
+  (let ((vals nil) (rest tokens))
+    (loop while (and rest (< (length vals) 2)) do
+      (multiple-value-bind (k more) (kw-list rest '("stretch" "repeat" "round" "space"))
+        (unless k (return))
+        (push k vals)
+        (setf rest more)))
+    (when (and vals (null rest))
+      (let ((v (nreverse vals)))
+        (if (cdr v) v (list (first v) (first v)))))))
+
+(defun expand-border-image (tokens)
+  "border-image sets the source and resets the other longhands it omits."
+  (let ((source nil)
+        (slice-tokens nil)
+        (width nil)
+        (outset nil)
+        (repeat nil)
+        (rest tokens)
+        (stage :head))
+    (multiple-value-bind (parsed more) (parse-border-image-source-token rest)
+      (when parsed
+        (setf source parsed
+              rest more)))
+    (loop while rest do
+      (let ((tk (car rest)))
+        (cond
+          ((eq (tok-kind tk) :slash)
+           (setf stage (if (eq stage :width) :outset :width))
+           (pop rest))
+          ((eq stage :outset)
+           (multiple-value-bind (v more) (parse-border-image-outset-token rest)
+             (unless v (return))
+             (push v outset)
+             (setf rest more)))
+          ((eq stage :width)
+           (multiple-value-bind (v more) (parse-border-image-width-token rest)
+             (unless v (return))
+             (push v width)
+             (setf rest more)))
+          ((null source)
+           (multiple-value-bind (parsed more) (parse-border-image-source-token rest)
+             (unless parsed (return))
+             (setf source parsed
+                   rest more)))
+          ((multiple-value-bind (k more) (kw-list rest '("stretch" "repeat" "round" "space"))
+             (when k
+               (push k repeat)
+               (setf rest more)
+               t)))
+          (t
+           (push tk slice-tokens)
+           (pop rest)))))
+    (setf slice-tokens (nreverse slice-tokens)
+          width (nreverse width)
+          outset (nreverse outset)
+          repeat (nreverse repeat))
+    (when (and source
+               (null rest)
+               (or (null slice-tokens) (parse-border-image-slice slice-tokens))
+               (or (null width) (<= (length width) 4))
+               (or (null outset) (<= (length outset) 4))
+               (or (null repeat) (<= (length repeat) 2)))
+      (list (cons :border-image-source source)
+            (cons :border-image-slice
+                  (or (and slice-tokens (parse-border-image-slice slice-tokens))
+                      '(:slice ((:% . 100d0) (:% . 100d0) (:% . 100d0) (:% . 100d0)) nil)))
+            (cons :border-image-width (if width (border-image-quad width) '(1d0 1d0 1d0 1d0)))
+            (cons :border-image-outset (if outset (border-image-quad outset) '(0d0 0d0 0d0 0d0)))
+            (cons :border-image-repeat
+                  (cond ((null repeat) '(:stretch :stretch))
+                        ((null (cdr repeat)) (list (first repeat) (first repeat)))
+                        (t repeat)))))))
+
+(defun css-comma-layer-count (tokens)
+  "Count comma-separated layers, ignoring commas inside functions."
+  (let ((depth 0) (n 1))
+    (dolist (tk tokens n)
+      (case (tok-kind tk)
+        ((:function :lparen) (incf depth))
+        (:rparen (when (plusp depth) (decf depth)))
+        (:comma (when (zerop depth) (incf n)))))))
+
+(defun parse-background-clip-list (tokens)
+  "One or more background-clip keywords separated by commas."
+  (let ((vals nil) (rest tokens) (need :value))
+    (loop while rest do
+      (cond
+        ((eq need :value)
+         (multiple-value-bind (k more) (kw-list rest '("border-box" "padding-box" "content-box" "border-area"))
+           (unless k (return-from parse-background-clip-list nil))
+           (push k vals)
+           (setf rest more
+                 need :comma)))
+        ((and (eq need :comma) (eq (tok-kind (car rest)) :comma))
+         (pop rest)
+         (setf need :value))
+        (t (return-from parse-background-clip-list nil))))
+    (when (and vals (eq need :comma))
+      (nreverse vals))))
+
 (defun expand-declaration (property raw)
   "Return a list of (LONGHAND . VALUE)."
   (let* ((tokens (css-tokenize (or raw "")))
@@ -741,6 +940,21 @@
             ((:border-width)
              (edges '(:border-top-width :border-right-width :border-bottom-width :border-left-width)
                     #'parse-one-length))
+            ((:border-style)
+             (edges '(:border-top-style :border-right-style :border-bottom-style :border-left-style)
+                    (lambda (tokens)
+                      (kw-list tokens '("none" "hidden" "dotted" "dashed" "solid"
+                                        "double" "groove" "ridge" "inset" "outset")))))
+            ((:border-color)
+             (edges '(:border-top-color :border-right-color :border-bottom-color :border-left-color)
+                    #'parse-color-tokens))
+            ((:border-image)
+             (expand-border-image tokens))
+            ((:background-image)
+             (let ((v (parse-longhand :background-image tokens)))
+               (when v
+                 (list (cons :background-image v)
+                       (cons :background-image-layers (css-comma-layer-count tokens))))))
             ((:inset)
              (edges '(:top :right :bottom :left) #'parse-margin-token))
             ((:gap)
@@ -1220,6 +1434,16 @@
               (intern (string-upcase (tok-text (car tokens))) :keyword))
              (t (let ((strs (mapcar #'tok-text (remove-if-not (lambda (tk) (eq (tok-kind tk) :string)) tokens))))
                   (when strs strs)))))
+      ((:border-image-source)
+       (parse-border-image-source tokens))
+      ((:border-image-slice)
+       (parse-border-image-slice tokens))
+      ((:border-image-width)
+       (parse-border-image-width tokens))
+      ((:border-image-outset)
+       (parse-border-image-outset tokens))
+      ((:border-image-repeat)
+       (parse-border-image-repeat tokens))
       ((:background-image)
        (cond ((and tokens (eq (tok-kind (car tokens)) :ident) (string= (tok-text (car tokens)) "none"))
               :none)
@@ -1259,7 +1483,9 @@
                (multiple-value-bind (b rest2) (parse-one-length rest)
                  (declare (ignore rest2))
                  (list a (or b :auto)))))))
-      ((:background-clip) (kw '("border-box" "padding-box" "content-box")))
+      ((:background-clip) (parse-background-clip-list tokens))
+      ((:background-image-layers) (and tokens (eq (tok-kind (car tokens)) :number)
+                                      (round (tok-number (car tokens)))))
       ((:background-origin) (kw '("border-box" "padding-box" "content-box")))
       ((:object-fit) (kw '("fill" "contain" "cover" "none" "scale-down")))
       ((:list-style :list-style-type)
@@ -2794,7 +3020,18 @@ LI maps both sets plus none. Other values are ignored."
                     (list (absolutize (first value) parent-size)
                           (absolutize (second value) parent-size))
                     value)))
-         (:background-clip (when value (setf (computed-background-clip style) value)))
+         (:background-clip
+          (when value
+            (let ((clips (if (listp value) value (list value))))
+              (setf (computed-background-clip style) (first clips))
+              (unless (computed-extras style)
+                (setf (computed-extras style) (make-hash-table :test #'eq)))
+              (setf (gethash :background-clip-list (computed-extras style)) clips))))
+         (:background-image-layers
+          (when value
+            (unless (computed-extras style)
+              (setf (computed-extras style) (make-hash-table :test #'eq)))
+            (setf (gethash :background-image-layers (computed-extras style)) value)))
          (:background-origin (when value (setf (computed-background-origin style) value)))
          (:object-fit (when value (setf (computed-object-fit style) value)))
          (:object-position (when value (setf (computed-object-position style) value)))

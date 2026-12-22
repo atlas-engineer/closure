@@ -4714,6 +4714,37 @@ b</div>"
                 (~ (closure.engine:box-width cell) 42.65625d0 1d0)
                 (~ (closure.engine:box-height cell) 34d0 1d0)))))
 
+(defun test-border-color-shorthand ()
+  (let* ((root (closure.engine:layout-html
+                "<div id='a' style='border-style:solid;border-color:lime;width:40px;height:20px'></div>
+                 <div id='b' style='border-style:solid;border-color:transparent;width:40px;height:20px'></div>"
+                :width 120 :height 80 :stylesheet "body{margin:0}"))
+         (a (closure.engine:find-box root "a"))
+         (b (closure.engine:find-box root "b")))
+    (check "border-color shorthand paints every side"
+           (and a
+                (eq (closure.engine::computed-bts (closure.engine::box-style a)) :solid)
+                (> (second (closure.engine::computed-btc (closure.engine::box-style a))) 0.9d0)
+                (< (first (closure.engine::computed-btc (closure.engine::box-style a))) 0.1d0)))
+    (check "border-color transparent keeps a zero alpha"
+           (and b
+                (< (fourth (closure.engine::computed-btc (closure.engine::box-style b))) 0.01d0)))))
+
+(defun test-border-image-outset ()
+  (let* ((html "<div id='a' style='margin:20px;width:40px;height:20px;border-width:10px;border-style:solid;border-image:linear-gradient(green,green);border-image-outset:10px;background:blue;background-clip:content-box'></div>")
+         (path "/tmp/closure-engine-border-image.png")
+         (root (closure.engine:render-html html :width 100 :height 80
+                                          :stylesheet "body{margin:0}"
+                                          :output path))
+         (box (closure.engine:find-box root "a")))
+    (check "border-image box keeps its border width" box)
+    (multiple-value-bind (r g b) (png-rgb path 12 12)
+      (check "border-image outset paints the green frame outside the border box"
+             (and (< r 40) (> g 100) (< g 160) (< b 40))))
+    (multiple-value-bind (r g b) (png-rgb path 40 40)
+      (check "border-image leaves the content box blue"
+             (and (< r 40) (< g 40) (> b 180))))))
+
 (defun test-table-bordercolor ()
   (let* ((html "<table id='t' border='1' bordercolor='#c00'><tr><td id='a'>A</td></tr></table>
                 <table id='css' border='1' bordercolor='#c00' style='border-top-color:#00c;border-right-color:#00c;border-bottom-color:#00c;border-left-color:#00c'><tr><td id='e'>E</td></tr></table>
@@ -4933,6 +4964,68 @@ b</div>"
     (multiple-value-bind (r g b) (png-rgb path 28 8)
       (check "the cell interior stays empty"
              (and (> r 240) (> g 240) (> b 240))))))
+
+(defun test-table-border-invalid ()
+  (flet ((measure (attr)
+           (let* ((html (format nil "<table id='t'~A><tr><td id='a'>One</td><td>Two</td></tr></table>"
+                                attr))
+                  (root (closure.engine:layout-html html :width 200 :height 80
+                                                   :stylesheet "body{margin:0}"))
+                  (table (closure.engine:find-box root "t"))
+                  (cell (closure.engine:find-box root "a")))
+             (list table cell
+                   (and table (closure.engine:box-width table))
+                   (and table (closure.engine:box-height table))
+                   (and cell (closure.engine:box-x cell))
+                   (and cell (closure.engine:box-y cell))
+                   (and cell (closure.engine::computed-bt (closure.engine::box-style cell)))
+                   (and table (closure.engine::computed-bt (closure.engine::box-style table)))))))
+    (let ((one (measure " border='1'"))
+          (bare (measure " border"))
+          (empty (measure " border=''"))
+          (named (measure " border='foo'"))
+          (negative (measure " border='-1'"))
+          (thick (measure " border='2'"))
+          (plain (measure "")))
+      (check "border, empty, invalid, and negative border attributes match border=1"
+             (and (first one) (second one)
+                  (every (lambda (got)
+                           (and (first got) (second got)
+                                (~ (third got) (third one) 0.01d0)
+                                (~ (fourth got) (fourth one) 0.01d0)
+                                (~ (fifth got) (fifth one) 0.01d0)
+                                (~ (sixth got) (sixth one) 0.01d0)
+                                (~ (seventh got) 1d0 0.01d0)
+                                (~ (eighth got) 1d0 0.01d0)))
+                         (list bare empty named negative))))
+      (check "border=2 thickens the frame and keeps a 1px cell border"
+             (and (first thick) (second thick)
+                  (~ (eighth thick) 2d0 0.01d0)
+                  (~ (seventh thick) 1d0 0.01d0)
+                  (~ (fifth thick) (+ (fifth one) 1d0) 0.01d0)
+                  (~ (sixth thick) (+ (sixth one) 1d0) 0.01d0)))
+      (check "a table without a border attribute draws no frame"
+             (and (first plain) (second plain)
+                  (~ (eighth plain) 3d0 0.01d0)
+                  (eq (closure.engine::computed-bts (closure.engine::box-style (first plain)))
+                      :none)
+                  (< (fifth plain) (fifth one))))
+      (let* ((root (closure.engine:layout-html
+                    "<table id='t'><tr><td id='a'>One</td><td>Two</td></tr></table>"
+                    :width 200 :height 80
+                    :stylesheet "body{margin:0}
+                                 table{border-width:1px;border-style:outset}
+                                 td{border-width:1px;border-style:inset}"))
+             (table (closure.engine:find-box root "t"))
+             (cell (closure.engine:find-box root "a")))
+        (check "an empty border attribute matches border-style outset and inset"
+               (and table cell (first empty)
+                    (~ (closure.engine:box-width table) (third empty) 0.01d0)
+                    (~ (closure.engine:box-height table) (fourth empty) 0.01d0)
+                    (~ (closure.engine:box-x cell) (fifth empty) 0.01d0)
+                    (~ (closure.engine:box-y cell) (sixth empty) 0.01d0)
+                    (eq (closure.engine::computed-bts (closure.engine::box-style table)) :outset)
+                    (eq (closure.engine::computed-bts (closure.engine::box-style cell)) :inset)))))))
 
 (defun test-frameset ()
   (let* ((root (closure.engine:layout-html
@@ -7753,6 +7846,23 @@ mono two</pre>")
         (multiple-value-bind (r g b) (at off -14 10)
           (format t "~&  none center: ~D ~D ~D~%" r g b)
           (check "none keeps a disc" (and (< r 40) (< g 40) (< b 40))))))))
+
+(defun test-background-clip-last-layer ()
+  (let* ((html "<div id='multi' style='width:40px;height:20px;border:10px solid transparent;background:green;background-image:none,none;background-clip:border-box,content-box,border-box'></div>
+                <div id='single' style='width:40px;height:20px;border:10px solid transparent;background:green;background-clip:content-box'></div>")
+         (path "/tmp/closure-engine-clip-layer.png")
+         (root (closure.engine:render-html html :width 80 :height 100
+                                          :stylesheet "body{margin:0}"
+                                          :output path))
+         (multi (closure.engine:find-box root "multi"))
+         (single (closure.engine:find-box root "single")))
+    (check "layered clip boxes" (and multi single))
+    (multiple-value-bind (r g b) (png-rgb path 2 2)
+      (check "a multi-layer clip leaves the transparent border empty"
+             (and (> r 240) (> g 240) (> b 240))))
+    (multiple-value-bind (r g b) (png-rgb path 20 20)
+      (check "the bottom image layer clips the color to the content box"
+             (and (< r 40) (> g 100) (< g 160) (< b 40))))))
 
 (defun test-background-clip-content ()
   (let* ((html "<div id='pad' style='width:20px;height:20px;padding:8px;background:#cc0000'></div>
@@ -11411,6 +11521,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-list-style-circle)
   (test-list-style-image)
   (test-list-style-image-none)
+  (test-background-clip-last-layer)
   (test-background-clip-content)
   (test-background-clip-padding)
   (test-background-image-clip-content)
@@ -11445,10 +11556,13 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-align-attr)
   (test-bgcolor)
   (test-table-cell-attrs)
+  (test-border-color-shorthand)
+  (test-border-image-outset)
   (test-table-bordercolor)
   (test-table-frame)
   (test-table-rules)
   (test-table-border-attr)
+  (test-table-border-invalid)
   (test-frameset)
   (test-embed-paint)
   (test-embed-size)

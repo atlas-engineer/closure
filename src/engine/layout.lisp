@@ -4496,28 +4496,39 @@ in its range, even when a cell spans into another column group."
                (setf start end)))
     (delete nil (nreconc groups (nreverse columns)))))
 
+(defun html-table-border-width (el)
+  "Pixel width from a table border attribute, or NIL when it is absent.
+The empty string and any value that is not a non-negative integer are 1."
+  (let ((raw (and (dom-element-p el) (dom-attr el "border"))))
+    (when raw
+      (let* ((s (string-trim '(#\space #\newline #\tab #\return) raw))
+             (n (and (plusp (length s))
+                     (ignore-errors (parse-integer s :junk-allowed t)))))
+        (if (and (integerp n) (>= n 0))
+            n
+            1)))))
+
 (defun apply-table-border-attr (el)
   "The border attribute is a 1px inset on each cell and an outset frame
-of that width, both Chromium's gray. An author border is left alone."
-  (let* ((raw (and (dom-element-p el) (dom-attr el "border")))
-         (n (and raw (plusp (length (string-trim '(#\space #\newline #\tab) raw)))
-                 (ignore-errors (parse-integer raw :junk-allowed t))))
+of that width. Empty and invalid values use 1px. Zero draws no border.
+bordercolor paints the frame and the cells. An author border is left alone.
+The border color otherwise stays the CSS color, matching border-style outset."
+  (let* ((n (html-table-border-width el))
          (style (dom-element-style el)))
     (when (and style n (> n 0) (eq (computed-bts style) :none))
       (let* ((px (float n 1d0))
-             (gray (color-bytes 128 128 128))
              (colored (plusp (length (string-trim '(#\space #\newline #\tab #\return)
                                                   (or (dom-attr el "bordercolor") "")))))
              (edge (if colored :solid :outset))
              (cell-edge (if colored :solid :inset))
-             (ink (if colored (or (computed-btc style) gray) gray)))
+             (ink (and colored (or (computed-btc style) (color-bytes 128 128 128)))))
         (setf (computed-bt style) px (computed-br style) px
               (computed-bb style) px (computed-bl style) px
               (computed-bts style) edge (computed-brs style) edge
               (computed-bbs style) edge (computed-bls style) edge)
-        (unless colored
-          (setf (computed-btc style) gray (computed-brc style) gray
-                (computed-bbc style) gray (computed-blc style) gray))
+        (when colored
+          (setf (computed-btc style) ink (computed-brc style) ink
+                (computed-bbc style) ink (computed-blc style) ink))
         (labels ((walk (node)
                    (dolist (c (dom-node-children node))
                      (when (dom-element-p c)
@@ -4527,9 +4538,10 @@ of that width, both Chromium's gray. An author border is left alone."
                                (setf (computed-bt st) 1d0 (computed-br st) 1d0
                                      (computed-bb st) 1d0 (computed-bl st) 1d0
                                      (computed-bts st) cell-edge (computed-brs st) cell-edge
-                                     (computed-bbs st) cell-edge (computed-bls st) cell-edge
-                                     (computed-btc st) ink (computed-brc st) ink
-                                     (computed-bbc st) ink (computed-blc st) ink)))
+                                     (computed-bbs st) cell-edge (computed-bls st) cell-edge)
+                               (when colored
+                                 (setf (computed-btc st) ink (computed-brc st) ink
+                                       (computed-bbc st) ink (computed-blc st) ink))))
                            (walk c))))))
           (walk el))))))
 
