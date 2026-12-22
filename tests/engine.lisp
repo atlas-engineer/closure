@@ -5876,6 +5876,56 @@ two</xmp><p id='n' style='width:40px'><nobr id='nb'>nobr text</nobr></p>"
     (check "a list select stays taller than one line-height row"
            (and list (> (closure.engine:box-height list) 40d0)))))
 
+(defun test-select-button-min-height ()
+  (flet ((used-height (html id)
+           (closure.engine:box-height
+            (closure.engine:find-box
+             (closure.engine:layout-html html :width 320 :height 220
+                                        :stylesheet "body{margin:0}")
+             id))))
+    (let* ((natural (used-height "<select id='s'><option>A</option></select>" "s"))
+           (grown (used-height
+                   "<select id='s' style='min-height:80px'><option>A</option></select>"
+                   "s"))
+           (fixed (used-height
+                   "<select id='s' style='height:80px'><option>A</option></select>"
+                   "s"))
+           (small (used-height
+                   "<select id='s' style='min-height:4px'><option>A</option></select>"
+                   "s"))
+           (padded-min (used-height
+                        "<select id='s' style='min-height:80px;padding:6px 0;border:3px solid black'><option>A</option></select>"
+                        "s"))
+           (padded-h (used-height
+                      "<select id='s' style='height:80px;padding:6px 0;border:3px solid black'><option>A</option></select>"
+                      "s"))
+           (btn-min (used-height "<button id='b' style='min-height:80px'>Go</button>" "b"))
+           (btn-h (used-height "<button id='b' style='height:80px'>Go</button>" "b"))
+           (inp-min (used-height
+                     "<input id='i' type='button' value='Go' style='min-height:80px'>"
+                     "i"))
+           (inp-h (used-height
+                   "<input id='i' type='button' value='Go' style='height:80px'>"
+                   "i"))
+           (list-nat (used-height
+                      "<select id='s' size='3'><option>A</option><option>B</option><option>C</option></select>"
+                      "s"))
+           (list-min (used-height
+                      "<select id='s' size='3' style='min-height:8px'><option>A</option><option>B</option><option>C</option></select>"
+                      "s")))
+      (check "min-height grows a closed select to the same used height as height"
+             (and grown fixed (~ grown fixed) (> grown natural)))
+      (check "a min-height below the closed select's auto height leaves that height"
+             (and small natural (~ small natural)))
+      (check "content-box min-height still adds a select's padding and border"
+             (and padded-min padded-h (~ padded-min padded-h) (> padded-min grown)))
+      (check "min-height grows a button to the same used height as height"
+             (and btn-min btn-h (~ btn-min btn-h)))
+      (check "min-height on a border-box button input matches height"
+             (and inp-min inp-h (~ inp-min inp-h) (~ inp-min 80d0)))
+      (check "a list select keeps its row height when min-height is smaller"
+             (and list-min list-nat (~ list-min list-nat))))))
+
 (defun test-select-last-selected ()
   (let* ((root (closure.engine:layout-html
                 "<select id='s'><option selected>Red</option>
@@ -12813,6 +12863,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-select-list)
   (test-select-sizing-blank-option)
   (test-select-line-height-block-size)
+  (test-select-button-min-height)
   (test-select-last-selected)
   (test-optgroup-disabled)
   (test-selectedcontent)

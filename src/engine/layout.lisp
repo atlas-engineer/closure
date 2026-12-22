@@ -949,6 +949,30 @@ an auto-height fieldset."
           (when (< (box-h box) floor-h)
             (setf (box-h box) floor-h)))))))
 
+(defun clamp-form-control-height (box style avail-h)
+  "Apply min-height and max-height after a control chooses its auto size.
+The constraints follow box-sizing, so a border-box min-height is the used
+border box and a content-box min-height still adds padding and border."
+  (multiple-value-bind (bt br bb bl) (border4 style)
+    (declare (ignore br bl))
+    (multiple-value-bind (pt pr pb pl) (pad4 style (box-w box))
+      (declare (ignore pr pl))
+      (let* ((extra (+ bt bb pt pb))
+             (border-box (eq (computed-box-sizing style) :border-box))
+             (min-h (definite-length (computed-min-height style) avail-h))
+             (max-h (definite-length (computed-max-height style) avail-h))
+             (content (max 0d0 (- (box-h box) extra))))
+        (flet ((content-floor (value)
+                 (if border-box (max 0d0 (- value extra)) value)))
+          (when min-h
+            (setf content (max content (content-floor min-h))))
+          (when max-h
+            (setf content (min content (content-floor max-h))))
+          ;; CSS min-height wins when it exceeds max-height.
+          (when min-h
+            (setf content (max content (content-floor min-h)))))
+        (setf (box-h box) (+ content extra))))))
+
 (defun select-choice-width (el style &key indent-groups)
   "Widest option or optgroup label, which is what sets a select's width.
 Indented group options count only for a list select."
@@ -1441,6 +1465,8 @@ the HTML align attribute."
                                      (+ (max (used-line-height style) (+ font-h 2d0))
                                         bt bb pt pb)))))))))
                   (clamp-base-select-min-size box el style avail-w)
+                  (when (member (dom-element-tag el) '("button" "input" "select") :test #'string=)
+                    (clamp-form-control-height box style avail-h))
                   (when (member (dom-element-tag el) '("button" "input" "select") :test #'string=)
                     (let* ((fs (computed-font-size style))
                            (fam (computed-font-family style))
