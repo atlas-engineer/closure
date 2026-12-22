@@ -702,7 +702,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/wpt/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-001a.html`: Isolate dir=ltr and dir=rtl from surrounding bidi text
 - `html/wpt/editing/editing-0/contenteditable/contenteditable-overflow-height.html`: Keep an empty editing host one line tall when overflow clips
 - `html/wpt/editing/the-hidden-attribute/hidden-until-found-004.html`: Paint lightblue until-found backgrounds and keep contained sizes matched
+- `html/wpt/obsolete/requirements-for-implementations/the-marquee-element-0/marquee-min-intrinsic-size.html`: Align an inline-block around a marquee on the marquee line baseline
 
 ## Next
 
-1. `html/wpt/obsolete/requirements-for-implementations/the-marquee-element-0/marquee-min-intrinsic-size.html`
+1. `html/wpt/rendering/non-replaced-elements/flow-content-0/div-align.html`

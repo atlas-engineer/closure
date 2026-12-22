@@ -8745,6 +8745,22 @@ mono two</pre>")
     (check "an author margin wins on the used left edge"
            (and a (~ (closure.engine:box-x a) 2d0)))))
 
+(defun test-marquee-min-intrinsic-size ()
+  (flet ((outer-height (html)
+           (let* ((root (closure.engine:layout-html
+                         html :width 400 :height 80
+                         :stylesheet "body{margin:0}"))
+                  (box (closure.engine:find-box root "outer")))
+             (and box (closure.engine:box-height box)))))
+    (let ((text "Lorem ipsum dolor sit amet consectetur adipisicing elit."))
+      (check "an inline-block around a marquee keeps the marquee line height"
+             (~ (outer-height
+                 (format nil "<div id=outer style='width:200px'><div style='display:inline-block'><marquee>~A</marquee></div></div>"
+                         text))
+                (outer-height
+                 (format nil "<div id=outer style='width:200px'><marquee>~A</marquee></div>"
+                         text)))))))
+
 (defun test-row-group-background ()
   (let* ((png (fixture-url "square.png"))
          (out "/tmp/closure-engine-rowgroup-bg.png")
@@ -11238,6 +11254,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-rowspan-zero)
   (test-marquee-spacing)
   (test-marquee-used-spacing)
+  (test-marquee-min-intrinsic-size)
   (test-row-group-background)
   (test-row-background)
   (test-colgroup-background)

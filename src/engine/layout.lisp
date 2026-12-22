@@ -2374,6 +2374,117 @@ character of PARAGRAPH, or LTR when none is found."
           (incf i)))
       i)))
 
+(defun last-line-box (box)
+  "Last line box inside BOX, ignoring lines inside nested inline-blocks."
+  (let ((found nil))
+    (labels ((walk (b)
+               (dolist (c (box-children b))
+                 (cond ((eq (box-kind c) :line)
+                        (setf found c)
+                        (walk c))
+                       ((and (box-element c)
+                             (box-style c)
+                             (member (computed-display (box-style c))
+                                     '(:inline-block :inline-flex :inline-grid :inline-table)))
+                        nil)
+                       (t (walk c))))))
+      (walk box))
+    found))
+
+(defun baseline-aligned-item-p (item)
+  (let ((align (and (box-style item) (computed-vertical-align (box-style item)))))
+    (or (null align) (eq align :baseline))))
+
+(defun line-baseline-offset (line)
+  "Distance from the line top to the baseline of its baseline-aligned contents."
+  (let ((base 0d0))
+    (dolist (item (box-children line))
+      (when (baseline-aligned-item-p item)
+        (let ((b (if (plusp (box-baseline item)) (box-baseline item) (box-h item))))
+          (setf base (max base (+ (- (box-y item) (box-y line)) b))))))
+    (if (plusp base) base (box-h line))))
+
+(defun inline-block-baseline (box)
+  "An inline-block uses its last line baseline unless overflow is not visible."
+  (let ((overflow (and (box-style box) (computed-overflow (box-style box)))))
+    (if (member overflow '(:hidden :clip :scroll :auto))
+        (box-h box)
+        (let ((line (last-line-box box)))
+          (if line
+              (+ (- (box-y line) (box-y box)) (line-baseline-offset line))
+              (box-h box))))))
+
+(defun flex-box-for-item (container item)
+  "Laid-out child of CONTAINER that came from flex ITEM."
+  (cond
+    ((dom-element-p item)
+     (find item (box-children container) :key #'box-element :test #'eq))
+    ((dom-text-p item)
+     (find (dom-text-text item) (box-children container)
+           :key #'box-text :test #'equal))
+    (t nil)))
+
+(defun flex-item-align (item container-style)
+  (if (and (dom-element-p item)
+           (dom-element-style item)
+           (not (eq (computed-align-self (dom-element-style item)) :auto)))
+      (computed-align-self (dom-element-style item))
+      (computed-align-items container-style)))
+
+(defun flex-item-baseline-offset (item-box)
+  "Distance from ITEM-BOX top to its alignment baseline."
+  (cond
+    ((null item-box) 0d0)
+    ((plusp (box-baseline item-box)) (box-baseline item-box))
+    ((and (box-style item-box)
+          (member (computed-display (box-style item-box)) '(:flex :inline-flex)))
+     (flex-container-first-baseline item-box))
+    (t (inline-block-baseline item-box))))
+
+(defun flex-container-first-baseline (box)
+  "First baseline of a flex container, from the startmost line or item."
+  (let* ((style (box-style box))
+         (el (box-element box)))
+    (if (or (null style) (null el) (null (box-children box)))
+        (box-h box)
+        (let* ((dir (computed-flex-direction style))
+               (row (member dir '(:row :row-reverse)))
+               (wrap (member (computed-flex-wrap style) '(:wrap :wrap-reverse)))
+               (items (if wrap
+                          (flex-items el)
+                          (remove-if #'out-of-flow-p (flex-items el))))
+               (line-items items))
+          (when (and wrap items)
+            (multiple-value-bind (bt br bb bl) (border4 style)
+              (multiple-value-bind (pt pr pb pl) (pad4 style (box-w box))
+                (let* ((cw (max 0d0 (- (box-w box) bl br pl pr)))
+                       (ch (max 0d0 (- (box-h box) bt bb pt pb)))
+                       (inner (if row cw ch))
+                       (gap (if row (computed-column-gap style) (computed-row-gap style)))
+                       (bases (mapcar (lambda (it) (item-main-base it row cw)) items))
+                       (lines (flex-line-indexes bases inner gap)))
+                  (when lines
+                    (setf line-items (mapcar (lambda (i) (nth i items)) (first lines))))))))
+          (let* ((line-boxes (remove nil (mapcar (lambda (it) (flex-box-for-item box it))
+                                                line-items)))
+                 (aligned (loop for it in line-items
+                                for kid = (flex-box-for-item box it)
+                                when (and kid (eq (flex-item-align it style) :baseline))
+                                  collect kid))
+                 (chosen (or aligned
+                             (let ((first (flex-box-for-item box (first items))))
+                               (and first (list first)))
+                             line-boxes)))
+            (if chosen
+                (loop for kid in chosen
+                      maximize (+ (- (box-y kid) (box-y box))
+                                  (flex-item-baseline-offset kid)))
+                (box-h box)))))))
+
+(defun inline-flex-baseline (box)
+  "An inline-flex uses its flex container first baseline."
+  (flex-container-first-baseline box))
+
 (defun layout-inline-run (nodes x y width style &key (float-inset 0d0) (float-avoid 0d0) (float-span 0d0) avail-h first-letter lang container)
   (let ((font (computed-font-size style))
         (family (computed-font-family style))
@@ -2674,7 +2785,14 @@ character of PARAGRAPH, or LTR when none is found."
                (let ((b (layout-element el 0d0 0d0 width avail-h nil :shrink t)))
                  (when b
                    (when (zerop (box-baseline b))
-                     (setf (box-baseline b) (box-h b)))
+                     (setf (box-baseline b)
+                           (cond ((and (box-element b)
+                                       (eq (computed-display (box-style b)) :inline-block))
+                                  (inline-block-baseline b))
+                                 ((and (box-element b)
+                                       (eq (computed-display (box-style b)) :inline-flex))
+                                  (inline-flex-baseline b))
+                                 (t (box-h b)))))
                    (when (and (> current-w 0d0) (> (+ current-w (box-w b)) wrap-limit)
                               (not (member white '(:nowrap :pre)))
                               (not (keeps-together (dom-element-style el))))
@@ -3544,6 +3662,8 @@ counts down from the length or from start, and li value resets the sequence."
                                                                content-x)))
                                             :initial-value 0d0)))
                          (setf (box-w box) (+ need bl br pl pr))))
+                     (when box
+                       (setf (box-baseline box) (flex-container-first-baseline box)))
                      box))
             (if wrap
                 (finish
