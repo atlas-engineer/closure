@@ -1152,6 +1152,32 @@
                    (+ (closure.engine:box-x go) (closure.engine:box-width go) 4d0)
                    0.2d0)))))
 
+(defun test-image-map-hit ()
+  (let* ((html (format nil "<img id=pic src='~a' width=24 height=24 usemap='#zones'>
+                            <map name=zones>
+                              <area id=hole shape=circle coords='6,6,3'>
+                              <area shape=poly coords='0,0 24,0 0,24' href='#triangle'>
+                              <area shape=default href='#rest'>
+                            </map>" (fixture-url "square.png")))
+         (root (closure.engine:layout-html
+                html :width 120 :height 50
+                :stylesheet "body{margin:0;padding:30px 8px}
+                             img{display:block;border:2px solid black;padding:3px}"))
+         (pic (closure.engine:find-box root "pic")))
+    (flet ((hit (x y)
+             ;; Content starts five pixels inside the border box, scrolled by 20.
+             (closure.engine:hit-test root (+ (closure.engine:box-x pic) 5 x)
+                                      (- (+ (closure.engine:box-y pic) 5 y) 20) 20)))
+      (let ((hole (hit 6 6)))
+        (check "a non-link area masks overlapping links"
+               (and hole (equal (closure.engine:box-id hole) "hole")
+                    (null (closure.engine:link-href hole)))))
+      (check "polygon coordinates are relative to the scrolled image content"
+             (equal (closure.engine:link-href (hit 12 6)) "#triangle"))
+      (check "a point outside the triangle hits the default area"
+             (equal (closure.engine:link-href (hit 18 18)) "#rest"))
+      (check "the default area excludes image padding" (eq (hit -1 6) pic)))))
+
 (defun test-dialog-search ()
   (let* ((root (closure.engine:layout-html
                 "<dialog id='c'>Dialog</dialog><p id='b'>Before</p><dialog id='d' open>Dialog</dialog><search id='s'>Search</search><p><output id='o'>42</output></p>"
@@ -9197,6 +9223,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-tfoot-menu)
   (test-slot-columns)
   (test-picture-map)
+  (test-image-map-hit)
   (test-dialog-search)
   (test-iframe-border)
   (test-iframe-object)

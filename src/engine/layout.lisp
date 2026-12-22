@@ -330,6 +330,16 @@ A sizes list uses the first source size whose media condition matches."
   "Only an omitted or empty src puts an icon before the alternate text."
   (if (zerop (length (trim-ws (dom-attr el "src")))) 16d0 0d0))
 
+(defun image-content-rect (box)
+  "The origin and size shared by image painting and image-map coordinates."
+  (let ((style (box-style box)))
+    (multiple-value-bind (bt br bb bl) (border4 style)
+      (multiple-value-bind (pt pr pb pl) (pad4 style (box-w box))
+        (values (+ (box-x box) bl pl)
+                (+ (box-y box) bt pt)
+                (max 0d0 (- (box-w box) bl br pl pr))
+                (max 0d0 (- (box-h box) bt bb pt pb)))))))
+
 (defun apply-image-size (box el avail-w avail-h)
   "Size an img from CSS, then HTML width/height, then its density-corrected size.
 A replaced image does not stretch to the container the way an ordinary block does."
@@ -4200,6 +4210,78 @@ Star tracks share what remains, and the last star absorbs the rounding."
         box
         (some (lambda (c) (find-box c id)) (box-children box)))))
 
+(defun image-map-for (image)
+  "Resolve a local usemap reference to the first map with that name."
+  (let ((ref (dom-attr image "usemap")))
+    (when (and (> (length ref) 1) (char= (char ref 0) #\#))
+      (let ((name (subseq ref 1))
+            (root (loop for node = image then (dom-node-parent node)
+                        unless (dom-node-parent node) return node)))
+        (map-elements root
+                      (lambda (el)
+                        (when (and (string= (dom-element-tag el) "map")
+                                   (equal (dom-attr el "name") name))
+                          (return-from image-map-for el))))))))
+
+(defun area-coordinates (area)
+  (let ((raw (or (dom-attr area "coords") "")))
+    (loop for token in (split-ws (substitute-if #\space (lambda (c) (find c ",;")) raw))
+          for value = (and (every (lambda (c) (find c "0123456789.+-eE")) token)
+                           (ignore-errors (float (read-from-string token) 1d0)))
+          unless value return nil
+          collect value)))
+
+(defun area-polygon-contains-p (coords x y)
+  "Count crossings of the ray to the right, including points on an edge."
+  (when (sixth coords)
+    (loop with inside = nil
+          for (x1 y1 x2 y2) on coords by #'cddr
+          while y1
+          do (unless y2 (setf x2 (first coords) y2 (second coords)))
+             (let ((cross (- (* (- x2 x1) (- y y1)) (* (- y2 y1) (- x x1)))))
+               (cond ((and (zerop cross)
+                           (<= (min x1 x2) x (max x1 x2))
+                           (<= (min y1 y2) y (max y1 y2)))
+                      (return t))
+                     ((or (and (<= y1 y) (< y y2) (plusp cross))
+                          (and (<= y2 y) (< y y1) (minusp cross)))
+                      (setf inside (not inside)))))
+          finally (return inside))))
+
+(defun area-contains-p (area x y)
+  (let ((shape (dom-attr area "shape")))
+    (when (string-equal shape "default") (return-from area-contains-p t))
+    (let ((coords (area-coordinates area)))
+      (cond
+        ((member shape '("circle" "circ") :test #'string-equal)
+         (let ((radius (third coords)))
+           (and radius (plusp radius)
+                (<= (+ (expt (- x (first coords)) 2) (expt (- y (second coords)) 2))
+                    (* radius radius)))))
+        ((member shape '("poly" "polygon") :test #'string-equal)
+         (area-polygon-contains-p coords x y))
+        ;; Missing and unrecognized shapes are rectangles.
+        ((fourth coords)
+         (destructuring-bind (x1 y1 x2 y2 &rest extra) coords
+           (declare (ignore extra))
+           (and (<= (min x1 x2) x (max x1 x2))
+                (<= (min y1 y2) y (max y1 y2)))))))))
+
+(defun image-map-hit (box x y)
+  (let ((map (image-map-for (box-element box))))
+    (when map
+      (multiple-value-bind (left top width height) (image-content-rect box)
+        (let ((dx (- x left)) (dy (- y top)))
+          (when (and (<= 0 dx) (< dx width) (<= 0 dy) (< dy height))
+            ;; Areas have no layout boxes. The first match, even one without
+            ;; an href, owns the hit and masks all later areas.
+            (map-elements map
+                          (lambda (el)
+                            (when (and (string= (dom-element-tag el) "area")
+                                       (area-contains-p el dx dy))
+                              (return-from image-map-hit
+                                (make-element-box el :area (dom-element-style el))))))))))))
+
 (defun %hit-test (box x y)
   "Deepest box containing the point. Children are tested even when a parent
 box is empty, so absolute boxes outside the flow can still be hit."
@@ -4209,12 +4291,14 @@ box is empty, so absolute boxes outside the flow can still be hit."
                    (<= (box-y box) y (+ (box-y box) (box-h box)))
                    (> (box-w box) 0d0)
                    (> (box-h box) 0d0))
-          box))))
+          (or (and (string= (box-tag box) "img") (image-map-hit box x y))
+              box)))))
 
 (defun link-href (box)
-  "The href of BOX or its nearest anchor ancestor, or NIL."
+  "The href of a hit area or the nearest enclosing anchor, or NIL."
   (loop for el = (and box (box-element box)) then (and el (dom-node-parent el))
         while (dom-element-p el)
+        when (string= (dom-element-tag el) "area") return (dom-attr el "href")
         when (and (string-equal (dom-element-tag el) "a")
                   (dom-attr el "href"))
           return (dom-attr el "href")))

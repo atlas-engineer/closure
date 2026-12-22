@@ -596,41 +596,36 @@ and gaps between known stops are split evenly."
   (let ((el (box-element box))
         (st (box-style box)))
     (unless (and el st) (return-from paint-image nil))
-    (multiple-value-bind (bt br bb bl) (border4 st)
-      (multiple-value-bind (pt pr pb pl) (pad4 st (box-w box))
-        (let ((x (+ (box-x box) bl pl))
-              (y (+ (box-y box) bt pt))
-              (w (max 0d0 (- (box-w box) bl br pl pr)))
-              (h (max 0d0 (- (box-h box) bt bb pt pb))))
-          (multiple-value-bind (surface density) (element-image-surface el)
-            (cond
-              (surface
-               (paint-surface-in-box cr surface x y w h
-                                     :density density
-                                     :fit (or (computed-object-fit st) :fill)
-                                     :position (or (computed-object-position st) :center)))
-              (t
-               (let ((alt (dom-attr el "alt")))
-                 (unless (and alt (plusp (length alt))) (return-from paint-image nil))
-                 (cairo-save cr)
-                 (cairo-rectangle cr x y w h)
-                 (cairo-clip cr)
-                 (set-color cr (computed-color st))
-                 (select-cairo-font cr
-                                   (cairo-family (computed-font-family st))
-                                   (cairo-slant (computed-font-style st))
-                                   (cairo-weight (computed-font-weight st))
-                                   (computed-font-size st))
-                 (let ((icon (image-alt-icon-width el)))
-                   (when (> icon 0d0)
-                     (paint-broken-image-icon cr x y))
-                   (cairo-move-to cr (+ x icon)
-                                  (+ y (font-ascent (computed-font-size st)
-                                                    (computed-font-family st)
-                                                    (computed-font-weight st)
-                                                    (computed-font-style st)))))
-                 (cairo-show-text cr alt)
-                 (cairo-restore cr))))))))))
+    (multiple-value-bind (x y w h) (image-content-rect box)
+      (multiple-value-bind (surface density) (element-image-surface el)
+        (cond
+          (surface
+           (paint-surface-in-box cr surface x y w h
+                                 :density density
+                                 :fit (or (computed-object-fit st) :fill)
+                                 :position (or (computed-object-position st) :center)))
+          (t
+           (let ((alt (dom-attr el "alt")))
+             (unless (and alt (plusp (length alt))) (return-from paint-image nil))
+             (cairo-save cr)
+             (cairo-rectangle cr x y w h)
+             (cairo-clip cr)
+             (set-color cr (computed-color st))
+             (select-cairo-font cr
+                               (cairo-family (computed-font-family st))
+                               (cairo-slant (computed-font-style st))
+                               (cairo-weight (computed-font-weight st))
+                               (computed-font-size st))
+             (let ((icon (image-alt-icon-width el)))
+               (when (> icon 0d0)
+                 (paint-broken-image-icon cr x y))
+               (cairo-move-to cr (+ x icon)
+                              (+ y (font-ascent (computed-font-size st)
+                                                (computed-font-family st)
+                                                (computed-font-weight st)
+                                                (computed-font-style st)))))
+             (cairo-show-text cr alt)
+             (cairo-restore cr))))))))
 
 (defun wrap-field-lines (text st max-w)
   "Lines of a textarea. pre keeps each newline intact. pre-wrap also breaks
