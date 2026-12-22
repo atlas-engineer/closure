@@ -77,6 +77,14 @@ is 19.92, and Chromium lays that out as 19.90625."
   (let ((style (dom-element-details-content-style element)))
     (if style (computed-display style) :block)))
 
+(defun details-content-hidden-p (element)
+  "Closed details hide ::details-content through content-visibility.
+An author can override the user-agent hidden value and reveal the body."
+  (let ((style (dom-element-details-content-style element)))
+    (if style
+        (eq (style-value style :content-visibility) :hidden)
+        (not (dom-attr element "open")))))
+
 (defun details-content-nodes (element)
   "Rendered details children other than the first summary."
   (let ((summary (details-summary element)))
@@ -91,14 +99,14 @@ is 19.92, and Chromium lays that out as 19.90625."
       (return-from flow-children
         (if (and (dom-element-p details)
                  (string-equal (dom-element-tag details) "details")
-                 (dom-attr details "open"))
+                 (not (details-content-hidden-p details)))
             (details-content-nodes details)
             nil))))
   ;; Select the first direct summary before filtering or flattening CSS boxes.
   (if (string-equal (dom-element-tag element) "details")
       (let ((summary (details-summary element)))
         (cond
-          ((not (dom-attr element "open"))
+          ((details-content-hidden-p element)
            (when summary (list summary)))
           ((eq (details-content-display element) :none)
            (when summary (list summary)))
@@ -146,8 +154,8 @@ NIL when the control still paints as a replaced image or a broken-image box."
       (return-from flow-nodes
         (list (make-dom-text :parent element :text alt)))))
   (let ((out nil)
-        (details-open (and (string-equal (dom-element-tag element) "details")
-                           (dom-attr element "open")))
+        (details-shown (and (string-equal (dom-element-tag element) "details")
+                            (not (details-content-hidden-p element))))
         (summary (and (string-equal (dom-element-tag element) "details")
                       (details-summary element)))
         (content-started nil)
@@ -186,7 +194,7 @@ NIL when the control still paints as a replaced image or a broken-image box."
          (add-generated (generated-text (dom-element-before-style element) element)
                         (dom-element-before-style element))
          (cond
-           ((and details-open (eq content-display :contents))
+           ((and details-shown (eq content-display :contents))
             (dolist (c (flow-children element))
               (if (and summary (eq c summary))
                   (walk (list c))

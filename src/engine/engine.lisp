@@ -86,6 +86,7 @@ script element after style and layout. Left unset until that engine exists.")
      display: list-item; list-style-type: disclosure-closed; list-style-position: inside; }
    details[open] > summary:first-of-type { list-style-type: disclosure-open; }
    details::details-content { display: block; }
+   details:not([open])::details-content { content-visibility: hidden; }
    search { display: block; }
    output { display: inline; }
    datalist { display: none; }

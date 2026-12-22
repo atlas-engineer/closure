@@ -752,7 +752,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/wpt/rendering/the-details-element/details-display-type-001.html`: Place an open details subgrid and its generated grid items on the parent tracks
 - `html/wpt/rendering/the-details-element/details-display-type-002.html`: Wrap open details content in a ::details-content box
 - `html/wpt/rendering/the-details-element/details-pseudo-elements-001.html`: Paint ::details-content backgrounds behind the open body
+- `html/wpt/rendering/the-details-element/details-pseudo-elements-002.html`: Reveal closed details content when ::details-content is visible
 
 ## Next
 
-1. `html/wpt/rendering/the-details-element/details-pseudo-elements-002.html`
+1. `html/wpt/rendering/the-details-element/details-pseudo-elements-004.html`

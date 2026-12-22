@@ -2997,6 +2997,49 @@
         (check "a closed details does not paint a content background"
                (and (> r 247) (> g 247) (> b 247)))))))
 
+(defun test-details-content-visibility ()
+  (let* ((root (closure.engine:layout-html
+                "<style>
+                   details.reveal::details-content { content-visibility: visible; }
+                   details.hide::details-content { content-visibility: hidden; }
+                   details.own { content-visibility: visible; }
+                 </style>
+                 <details id='shown' class='reveal'>
+                   <summary id='closed-sum'>S</summary>
+                   <div id='shown-body'>C</div>
+                 </details>
+                 <details id='hidden' class='hide' open>
+                   <summary id='open-sum'>S</summary>
+                   <div id='hidden-body'>C</div>
+                 </details>
+                 <details id='own' class='own'>
+                   <summary id='own-sum'>S</summary>
+                   <div id='own-body'>C</div>
+                 </details>"
+                :width 400 :height 160
+                :stylesheet "body{margin:0} div{margin:0}"))
+         (shown (closure.engine:find-box root "shown"))
+         (shown-body (closure.engine:find-box root "shown-body"))
+         (closed-sum (closure.engine:find-box root "closed-sum"))
+         (hidden (closure.engine:find-box root "hidden"))
+         (hidden-body (closure.engine:find-box root "hidden-body"))
+         (open-sum (closure.engine:find-box root "open-sum"))
+         (own (closure.engine:find-box root "own"))
+         (own-body (closure.engine:find-box root "own-body")))
+    (check "content-visibility:visible reveals a closed details body"
+           (and shown shown-body closed-sum
+                (> (closure.engine:box-height shown)
+                   (closure.engine:box-height closed-sum))))
+    (check "a revealed closed details keeps the closed disclosure marker"
+           (eq (closure.engine::box-marker closed-sum) :disclosure-closed))
+    (check "content-visibility:hidden conceals an open details body"
+           (and hidden open-sum (null hidden-body)
+                (~ (closure.engine:box-height hidden)
+                   (closure.engine:box-height open-sum)
+                   2d0)))
+    (check "content-visibility on the details element does not inherit into the body"
+           (and own (null own-body)))))
+
 (defun test-details-group-insertion ()
   (let ((root (closure.engine:layout-html
                "<div id=slot></div>
@@ -13480,6 +13523,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-details-subgrid-display-contents)
   (test-details-flex-content-box)
   (test-details-content-background)
+  (test-details-content-visibility)
   (test-details-hidden-first-summary)
   (test-details-direct-summary-marker)
   (test-details-group-insertion)
