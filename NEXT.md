@@ -686,7 +686,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/option/label`: Paint an option's label attribute instead of its value or text
 - `html/optgroup/disabled`: Skip disabled optgroup options in select default selection
 - `html/selectedcontent`: Clone the selected option into selectedcontent
+- `html/output`: Paint an output element's scripted value as its text content
 
 ## Next
 
-1. `html/output`
+1. `html/progress`

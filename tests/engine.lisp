@@ -5447,6 +5447,43 @@ two</xmp><p id='n' style='width:40px'><nobr id='nb'>nobr text</nobr></p>"
     (check "changing the select refreshes selectedcontent"
            (and host (equal "one" (closure.engine::dom-text-content host))))))
 
+(defun test-output-value ()
+  (flet ((painted (root word)
+           (let ((found nil))
+             (labels ((walk (b)
+                        (when b
+                          (when (and (eq (closure.engine::box-kind b) :text)
+                                     (equal (closure.engine::box-text b) word))
+                            (setf found b))
+                          (dolist (c (closure.engine::box-children b)) (walk c)))))
+               (walk root))
+             found)))
+    (let* ((nested (closure.engine:layout-html
+                    "<output id='o'>ab<span>cd</span></output>
+                     <div id='read'></div>
+                     <script>document.getElementById('read').textContent =
+                       document.getElementById('o').value</script>"
+                    :width 240 :height 40
+                    :stylesheet "body{margin:0}"))
+           (cleared (closure.engine:layout-html
+                     "<p>lead <output id='o'>keep<span>me</span></output> tail</p>
+                      <script>document.getElementById('o').value = ''</script>"
+                     :width 240 :height 40
+                     :stylesheet "body{margin:0}"))
+           (read (closure.engine::box-element (closure.engine:find-box nested "read")))
+           (root-el (closure.engine::box-element cleared))
+           (el (and root-el
+                    (closure.engine::find-element-by-id
+                     (closure.engine::document-tree-root root-el) "o"))))
+      (check "output.value concatenates nested descendant text"
+             (and read (equal "abcd" (closure.engine::dom-text-content read))))
+      (check "an empty output.value assignment drops the previous nested text"
+             (and el (equal "" (closure.engine::dom-text-content el))
+                  (null (painted cleared "keep"))
+                  (null (painted cleared "me"))))
+      (check "text around a cleared output still paints"
+             (and (painted cleared "lead") (painted cleared "tail"))))))
+
 (defun test-option-label ()
   (let* ((labeled (closure.engine:layout-html
                    "<select id='s'><option value='v' label='Shown'>ignored</option></select>"
@@ -10422,6 +10459,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-select-last-selected)
   (test-optgroup-disabled)
   (test-selectedcontent)
+  (test-output-value)
   (test-option-label)
   (test-button-label)
   (test-math-operator)

@@ -462,6 +462,7 @@ otherwise is empty."
   (let ((tag (and (dom-element-p el) (dom-element-tag el))))
     (cond
       ((string= tag "textarea") (dom-text-content el))
+      ((string= tag "output") (dom-text-content el))
       ((string= tag "button") (or (dom-attr el "value") (dom-text-content el)))
       ((string= tag "select")
        (let ((hit (select-selected-option el)))
@@ -507,7 +508,7 @@ otherwise is empty."
 (defun set-form-control-value (el text)
   (let ((tag (and (dom-element-p el) (dom-element-tag el))))
     (cond
-      ((or (string= tag "textarea") (string= tag "button"))
+      ((or (string= tag "textarea") (string= tag "button") (string= tag "output"))
        (set-element-text el text))
       ((string= tag "select")
        (set-dom-attr el "value" text)
