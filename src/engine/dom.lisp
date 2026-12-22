@@ -359,9 +359,11 @@
     doc))
 
 (defun document-title-text (doc)
-  "Text of the title element, or the empty string."
+  "Text of the first title with ASCII whitespace stripped and collapsed."
   (let ((title (and doc (find-element doc "title"))))
-    (if title (dom-text-content title) "")))
+    (if title
+        (format nil "~{~a~^ ~}" (split-ws (dom-text-content title)))
+        "")))
 
 (defun set-document-title (doc text)
   "Replace the title element's text, creating the element when it is missing."

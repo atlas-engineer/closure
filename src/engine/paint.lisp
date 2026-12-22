@@ -2088,11 +2088,8 @@ STATE is the X modifier mask: shift is 1, alt is 8."
   "Text of the document's title element, or NIL."
   (let ((doc (and root (box-element root))))
     (when (dom-element-p doc)
-      (let ((title (find-element doc "title")))
-        (when title
-          (let ((text (string-trim '(#\space #\tab #\newline #\return #\page)
-                                   (dom-text-content title))))
-            (when (plusp (length text)) text)))))))
+      (let ((text (document-title-text doc)))
+        (when (plusp (length text)) text)))))
 
 (defun window-title (root base &optional fallback)
   "Prefer the document title, then the URL, then FALLBACK."

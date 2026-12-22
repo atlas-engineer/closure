@@ -8,7 +8,7 @@ html/link/disabled	PASS
 html/style/media	PASS
 html/style/non-css	PASS
 html/base/first-href	PASS
-html/title	FAIL
+html/title	PASS
 html/html	PASS
 html/head	PASS
 html/meta	PASS

@@ -645,7 +645,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/style/media`: Honor media queries on HTML style elements
 - `html/style/non-css`: Ignore HTML style elements with non-CSS types
 - `html/base/first-href`: Use the first base element with an href to resolve document URLs
+- `html/title`: Collapse ASCII whitespace in HTML document titles
 
 ## Next
 
-1. `html/title`
+1. `html/div/hidden-until-found`

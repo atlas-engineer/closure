@@ -8748,6 +8748,20 @@ mono two</pre>")
     (check "script title reaches the window"
            (search "New" (closure.engine::window-title root "file:///x")))))
 
+(defun test-document-title-whitespace ()
+  (let* ((root (closure.engine:layout-html
+                "<title>  Part&#9;&#10;  One&#160;Two  </title>
+                 <div id='out'></div>
+                 <script>document.getElementById('out').textContent = document.title;</script>"
+                :width 200 :height 40))
+         (out (closure.engine:find-box root "out"))
+         (expected (format nil "Part One~cTwo" (code-char 160))))
+    (check "window title collapses ASCII whitespace but preserves nonbreaking spaces"
+           (equal expected (closure.engine::document-title root)))
+    (check "document.title exposes the same normalized text to scripts"
+           (and out (equal expected (closure.engine::dom-text-content
+                                     (closure.engine::box-element out)))))))
+
 (defun test-post-form ()
   (let* ((port 18766)
          (script "/tmp/closure-post-server.py")
@@ -9057,6 +9071,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-history)
   (test-post-form)
   (test-document-title)
+  (test-document-title-whitespace)
   (test-location-href)
   (test-location-history)
   (test-inline-layout)
