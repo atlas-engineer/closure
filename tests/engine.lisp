@@ -1809,6 +1809,41 @@
       (check "a number inside a datalist does not match :out-of-range"
              (and box (~ (closure.engine:box-height box) 9d0))))))
 
+(defun test-invalid-state ()
+  (flet ((next-height (markup)
+           (let* ((html (format nil "~a<div id=x></div>" markup))
+                  (root (closure.engine:layout-html
+                         html :width 400
+                         :stylesheet "body{margin:0}div{height:9px}:invalid + div{height:39px}")))
+             (closure.engine:box-height (closure.engine:find-box root "x")))))
+    (check "an empty required text field matches :invalid"
+           (~ (next-height "<input required>") 39d0))
+    (check "a filled required text field does not match :invalid"
+           (~ (next-height "<input required value=ok>") 9d0))
+    (check "an empty patterned field is not invalid until it has a value"
+           (~ (next-height "<input pattern='[0-9]+'>") 9d0))
+    (check "a disabled pattern mismatch does not match :invalid"
+           (~ (next-height "<input pattern='[0-9]+' value=abc disabled>") 9d0))
+    (check "a malformed pattern is ignored"
+           (~ (next-height "<input pattern='[' value=abc>") 9d0))
+    (check "an invalid email address matches :invalid"
+           (~ (next-height "<input type=email value=abc>") 39d0))
+    (check "a valid email address does not match :invalid"
+           (~ (next-height "<input type=email value=a@b.co>") 9d0))
+    (check "an unchecked required checkbox matches :invalid"
+           (~ (next-height "<input type=checkbox required>") 39d0))
+    (check "a number outside min matches :invalid"
+           (~ (next-height "<input type=number min=2 value=1>") 39d0))
+    (check "a number off its step matches :invalid"
+           (~ (next-height "<input type=number min=0 step=2 value=3>") 39d0))
+    (let* ((root (closure.engine:layout-html
+                  "<form id=f><input required></form><div id=x></div>"
+                  :width 400
+                  :stylesheet "body{margin:0}div{height:9px}form:invalid + div{height:39px}"))
+           (box (closure.engine:find-box root "x")))
+      (check "a form that owns an invalid field matches :invalid"
+             (and box (~ (closure.engine:box-height box) 39d0))))))
+
 (defun test-inline-image-baseline ()
   (let ((png "/tmp/closure-inline-img.png"))
     (write-solid-png png 8 8 0.8d0 0.1d0 0.1d0)
@@ -9927,6 +9962,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-read-only-state)
   (test-placeholder-shown-state)
   (test-out-of-range-state)
+  (test-invalid-state)
   (test-external-css)
   (test-link-rel-whitespace)
   (test-link-media)

@@ -678,7 +678,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/input/state-read-only`: Match :read-only on immutable form controls and other non-editable elements
 - `html/input/state-placeholder-shown`: Match :placeholder-shown on empty fields with a placeholder
 - `html/input/state-out-of-range`: Match :out-of-range on inputs outside min and max
+- `html/input/state-invalid`: Match :invalid on controls that fail constraint validation.
 
 ## Next
 
-1. `html/input/state-invalid`
+1. `html/input/state-valid`

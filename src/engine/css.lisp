@@ -1456,12 +1456,68 @@
         thereis (string-equal (dom-element-tag node) "datalist")))
 
 (defun control-barred-from-constraint-validation-p (el)
-  "Disabled, immutable, or datalist-hosted controls skip constraint validation."
-  (or (control-disabled-p el)
-      (inside-datalist-p el)
-      (and (string-equal (dom-element-tag el) "input")
-           (input-supports-readonly-p el)
-           (dom-attr el "readonly"))))
+  "Disabled, immutable, datalist-hosted, or non-validating controls skip checks."
+  (let ((tag (and (dom-element-p el) (dom-element-tag el))))
+    (or (control-disabled-p el)
+        (and tag (dom-attr el "disabled")
+             (member tag '("object" "output") :test #'string-equal))
+        (inside-datalist-p el)
+        (and tag (string-equal tag "button"))
+        (and tag (string-equal tag "input")
+             (member (string-downcase (or (dom-attr el "type") "text"))
+                     '("hidden" "reset" "button")
+                     :test #'string=))
+        (and tag (string-equal tag "input")
+             (input-supports-readonly-p el)
+             (dom-attr el "readonly"))
+        (and tag (string-equal tag "textarea")
+             (dom-attr el "readonly")))))
+
+(defun constraint-listed-element-p (el)
+  (and (dom-element-p el)
+       (member (dom-element-tag el)
+               '("button" "fieldset" "input" "object" "output" "select" "textarea")
+               :test #'string-equal)))
+
+(defun constraint-candidate-p (el)
+  "A listed control that is not barred from constraint validation."
+  (and (constraint-listed-element-p el)
+       (not (control-barred-from-constraint-validation-p el))))
+
+(defun candidate-invalid-p (el)
+  (and (constraint-candidate-p el)
+       (control-constraints-unsatisfied-p el)))
+
+(defun form-owns-invalid-candidate-p (form)
+  (let ((root (document-tree-root form))
+        (found nil))
+    (when root
+      (map-elements root
+                    (lambda (el)
+                      (when (and (constraint-listed-element-p el)
+                                 (eq (listed-form-owner el) form)
+                                 (candidate-invalid-p el))
+                        (setf found t)))))
+    found))
+
+(defun fieldset-has-invalid-descendant-p (fieldset)
+  (let ((found nil))
+    (map-elements fieldset
+                  (lambda (el)
+                    (when (candidate-invalid-p el)
+                      (setf found t))))
+    found))
+
+(defun element-invalid-p (el)
+  "HTML :invalid: a failing candidate, or a form/fieldset with one."
+  (when (dom-element-p el)
+    (let ((tag (dom-element-tag el)))
+      (cond
+        ((string-equal tag "form") (form-owns-invalid-candidate-p el))
+        ((string-equal tag "fieldset")
+         (or (candidate-invalid-p el)
+             (fieldset-has-invalid-descendant-p el)))
+        (t (candidate-invalid-p el))))))
 
 (defun control-out-of-range-p (el)
   "HTML :out-of-range: a candidate whose value is outside its min/max range."
@@ -1532,6 +1588,7 @@
       ((equal name "read-only") (not (element-read-write-p el)))
       ((equal name "placeholder-shown") (placeholder-shown-p el))
       ((equal name "out-of-range") (control-out-of-range-p el))
+      ((equal name "invalid") (element-invalid-p el))
       ((equal name "lang")
        (let ((want (string-downcase (or arg ""))))
          (loop for n = el then (dom-node-parent n)
