@@ -7088,6 +7088,29 @@ two</xmp><p id='n' style='width:40px'><nobr id='nb'>nobr text</nobr></p>"
         (check "the fixed legend box paints over the contained fieldset content"
                (and (< r 20) (> g 240) (< b 20)))))))
 
+(defun test-fieldset-border-gap-margin ()
+  (let* ((html "<fieldset id='f' style='border:none;border-left:40px solid #f00;margin:0;padding:0;height:40px'>
+                  <legend id='l' style='padding:0;margin-left:-16px;width:40px;height:40px'></legend>
+                </fieldset>")
+         (path "/tmp/closure-engine-fieldset-gap-margin.png")
+         (root (closure.engine:render-html html :width 120 :height 60
+                                          :stylesheet "body{margin:0}"
+                                          :output path))
+         (field (closure.engine:find-box root "f"))
+         (legend (closure.engine:find-box root "l")))
+    (check "a specified legend width stays wider than its empty contents"
+           (and legend (~ (closure.engine:box-width legend) 40d0)))
+    (check "a negative legend margin shifts the legend over the left border"
+           (and field legend
+                (~ (closure.engine:box-x legend)
+                   (- (+ (closure.engine:box-x field) 40d0) 16d0))))
+    (multiple-value-bind (r g b) (png-rgb path 4 8)
+      (check "the uncovered strip of the left border stays red"
+             (and (> r 240) (< g 20) (< b 20))))
+    (multiple-value-bind (r g b) (png-rgb path 30 8)
+      (check "the legend gap hides the overlapped left border"
+             (and (> r 250) (> g 250) (> b 250))))))
+
 (defun test-all-initial-fieldset ()
   (let* ((root (closure.engine:layout-html
                 "<fieldset id='plain'><legend>Legend</legend>Field</fieldset>
@@ -11950,6 +11973,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-fieldset-border)
   (test-fieldset-details)
   (test-legend-out-of-flow)
+  (test-fieldset-border-gap-margin)
   (test-all-initial-fieldset)
   (test-margin-unit)
   (test-smaller-headings)
