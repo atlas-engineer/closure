@@ -644,7 +644,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/link/disabled`: Skip loading linked stylesheets when the disabled attribute is present
 - `html/style/media`: Honor media queries on HTML style elements
 - `html/style/non-css`: Ignore HTML style elements with non-CSS types
+- `html/base/first-href`: Use the first base element with an href to resolve document URLs
 
 ## Next
 
-1. `html/base/first-href`
+1. `html/title`

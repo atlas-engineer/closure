@@ -422,12 +422,15 @@
     (t (concatenate 'string (url-directory base) src))))
 
 (defun effective-base (doc explicit)
-  "The document URL: <base href> resolved against EXPLICIT, or EXPLICIT itself."
-  (let ((href (let ((el (and doc (find-element doc "base"))))
-                (and el (dom-attr el "href")))))
-    (if (and href (plusp (length href)))
-        (or (resolve-url href explicit) href)
-        explicit)))
+  "Resolve the first <base href> in tree order against EXPLICIT, even if href is empty."
+  (when doc
+    (map-elements doc
+                  (lambda (el)
+                    (let ((href (and (string= (dom-element-tag el) "base")
+                                     (dom-attr el "href"))))
+                      (when href
+                        (return-from effective-base (or (resolve-url href explicit) explicit)))))))
+  explicit)
 
 (defun fetch-http-image (url)
   "Download an http or https image with Drakma and return the cache pathname."

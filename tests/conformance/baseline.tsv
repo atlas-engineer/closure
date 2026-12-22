@@ -7,7 +7,7 @@ html/link/media	PASS
 html/link/disabled	PASS
 html/style/media	PASS
 html/style/non-css	PASS
-html/base/first-href	FAIL
+html/base/first-href	PASS
 html/title	FAIL
 html/html	PASS
 html/head	PASS
