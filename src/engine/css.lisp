@@ -1406,7 +1406,9 @@
 (defun control-disabled-p (el)
   (and (form-control-tag-p el)
        (or (dom-attr el "disabled")
-           (fieldset-disables-p el))))
+           (fieldset-disables-p el)
+           (and (string-equal (dom-element-tag el) "option")
+                (option-disabled-p el)))))
 
 (defun input-supports-required-p (el)
   "The required attribute applies to every input type except these."

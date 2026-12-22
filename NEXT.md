@@ -684,7 +684,8 @@ from the Lisp engine without calling Node or another browser engine.
 - `html/label/activation`: Activate a label's control when the label is clicked
 - `html/select/selection`: Show the last selected option in a single select
 - `html/option/label`: Paint an option's label attribute instead of its value or text
+- `html/optgroup/disabled`: Skip disabled optgroup options in select default selection
 
 ## Next
 
-1. `html/optgroup/disabled`
+1. `html/selectedcontent`

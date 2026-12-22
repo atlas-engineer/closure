@@ -697,12 +697,16 @@ Among newly inserted radios, the last checked member of a free group wins."
                                            while (and up (not (eq up node)))
                                            thereis (eq up legend)))))))))
 
-(defun option-submission-disabled-p (option)
+(defun option-disabled-p (option)
+  "An option is disabled by its own attribute or by a disabled parent optgroup."
   (or (dom-attr option "disabled")
       (let ((parent (dom-node-parent option)))
         (and (dom-element-p parent)
              (string-equal (dom-element-tag parent) "optgroup")
              (dom-attr parent "disabled")))))
+
+(defun option-submission-disabled-p (option)
+  (option-disabled-p option))
 
 (defun control-successful-p (el submit)
   (let ((tag (string-downcase (dom-element-tag el)))
@@ -1403,13 +1407,15 @@ Return a matcher node, or NIL when PATTERN is not a valid Unicode pattern."
           return node))
 
 (defun select-selected-option (select)
-  "The option a select currently shows. A single-select keeps the last selected option."
+  "The option a select currently shows. A single-select keeps the last selected option.
+When nothing is selected, a single-select uses the first option that is not disabled."
   (when (and (dom-element-p select) (string-equal (dom-element-tag select) "select"))
     (let ((opts (form-options select)))
       (or (find-if (lambda (option) (dom-attr option "selected"))
                    opts
                    :from-end (not (dom-attr select "multiple")))
-          (unless (dom-attr select "multiple") (first opts))))))
+          (unless (dom-attr select "multiple")
+            (find-if-not #'option-disabled-p opts))))))
 
 (defun option-selected-p (option)
   "HTML selectedness: a single-select keeps only its chosen option selected."

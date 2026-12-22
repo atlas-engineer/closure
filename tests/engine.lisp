@@ -5372,6 +5372,61 @@ two</xmp><p id='n' style='width:40px'><nobr id='nb'>nobr text</nobr></p>"
                 (equal "Green" (closure.engine::control-label el))
                 (equal "Green" (closure.engine::form-control-value el))))))
 
+(defun test-optgroup-disabled ()
+  (flet ((select-of (html id)
+           (closure.engine::box-element
+            (closure.engine:find-box
+             (closure.engine:layout-html html :width 240 :height 80
+                                        :stylesheet "body{margin:0}")
+             id))))
+    (let* ((skipped (select-of
+                     "<select id='s'><option disabled>Skip</option><option>Keep</option></select>"
+                     "s"))
+           (grouped (select-of
+                     "<select id='g'><optgroup disabled label='G'><option>Skip</option></optgroup>
+                      <option>Keep</option></select>"
+                     "g"))
+           (empty (select-of
+                   "<select id='e'><optgroup disabled><option>Only</option></optgroup></select>"
+                   "e"))
+           (forced (select-of
+                    "<select id='f'><optgroup disabled><option selected>Stay</option></optgroup>
+                     <option>Other</option></select>"
+                    "f"))
+           (css-root (closure.engine:layout-html
+                      "<style>option:disabled{color:rgb(10,20,30)}</style>
+                       <select id='c'><optgroup disabled><option id='d'>X</option></optgroup>
+                       <option id='n'>Y</option></select>"
+                      :width 240 :height 80
+                      :stylesheet "body{margin:0}"))
+           (group (closure.engine::box-element (closure.engine:find-box css-root "c")))
+           (opts (and group (closure.engine::form-options group))))
+      (check "a disabled option is skipped for the default selection"
+             (and skipped
+                  (equal "Keep" (closure.engine::control-label skipped))
+                  (equal "Keep" (closure.engine::form-control-value skipped))))
+      (check "a disabled optgroup skips its options for the default selection"
+             (and grouped
+                  (equal "Keep" (closure.engine::control-label grouped))
+                  (equal "Keep" (closure.engine::form-control-value grouped))))
+      (check "a select with only disabled options shows nothing"
+             (and empty
+                  (equal "" (closure.engine::control-label empty))
+                  (equal "" (closure.engine::form-control-value empty))))
+      (check "an explicitly selected option in a disabled optgroup stays selected"
+             (and forced
+                  (equal "Stay" (closure.engine::control-label forced))
+                  (equal "Stay" (closure.engine::form-control-value forced))))
+      (check "an option in a disabled optgroup matches :disabled"
+             (and opts
+                  (closure.engine::control-disabled-p (first opts))
+                  (not (closure.engine::control-disabled-p (second opts)))
+                  (let ((color (closure.engine::computed-color
+                                (closure.engine::dom-element-style (first opts)))))
+                    (and (~ (* (first color) 255d0) 10d0 0.5d0)
+                         (~ (* (second color) 255d0) 20d0 0.5d0)
+                         (~ (* (third color) 255d0) 30d0 0.5d0))))))))
+
 (defun test-option-label ()
   (let* ((labeled (closure.engine:layout-html
                    "<select id='s'><option value='v' label='Shown'>ignored</option></select>"
@@ -10345,6 +10400,7 @@ HTTPServer(('127.0.0.1', 18766), H).serve_forever()
   (test-image-input)
   (test-select-list)
   (test-select-last-selected)
+  (test-optgroup-disabled)
   (test-option-label)
   (test-button-label)
   (test-math-operator)
